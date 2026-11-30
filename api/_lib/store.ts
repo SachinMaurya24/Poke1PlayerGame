@@ -28,10 +28,15 @@ export interface StatsData {
   fixedCount: number;
 }
 
-interface LocalDbSchema {
+export interface LocalDbSchema {
   uniquePlayerIds: string[];
   totalMatches: number;
   feedback: FeedbackItem[];
+}
+
+export interface StorageInfo {
+  mode: 'redis' | 'local' | 'ephemeral';
+  persistent: boolean;
 }
 
 const DATA_DIR = process.env.VERCEL
@@ -39,9 +44,27 @@ const DATA_DIR = process.env.VERCEL
   : path.resolve(process.cwd(), '.data');
 const DATA_FILE = path.join(DATA_DIR, 'db.json');
 
-const KV_URL = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL || '';
-const KV_TOKEN = process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN || '';
+const KV_URL =
+  process.env.KV_REST_API_URL ||
+  process.env.UPSTASH_REDIS_REST_URL ||
+  process.env.STORAGE_REST_API_URL ||
+  '';
+const KV_TOKEN =
+  process.env.KV_REST_API_TOKEN ||
+  process.env.UPSTASH_REDIS_REST_TOKEN ||
+  process.env.STORAGE_REST_API_TOKEN ||
+  '';
 const USE_REDIS = Boolean(KV_URL && KV_TOKEN);
+
+export function getStorageInfo(): StorageInfo {
+  if (USE_REDIS) {
+    return { mode: 'redis', persistent: true };
+  }
+  if (process.env.VERCEL) {
+    return { mode: 'ephemeral', persistent: false };
+  }
+  return { mode: 'local', persistent: true };
+}
 
 const REDIS_KEYS = {
   players: 'poke:unique_players',
@@ -281,4 +304,93 @@ export async function deleteFeedback(id: string): Promise<boolean> {
   if (next.length === items.length) return false;
   await saveFeedbackList(next);
   return true;
+}
+
+export async function exportAllData(): Promise<LocalDbSchema & { exportedAt: string; storage: StorageInfo }> {
+  const feedback = await getFeedbackList();
+
+  if (USE_REDIS) {
+    const [playerIds, matchesRaw] = await Promise.all([
+      redisCommand<string[]>(['SMEMBERS', REDIS_KEYS.players]),
+      redisCommand<string | number | null>(['GET', REDIS_KEYS.matches]),
+    ]);
+    return {
+      uniquePlayerIds: Array.isArray(playerIds) ? playerIds : [],
+      totalMatches: Number(matchesRaw) || 0,
+      feedback,
+      exportedAt: new Date().toISOString(),
+      storage: getStorageInfo(),
+    };
+  }
+
+  const db = await readLocalDb();
+  return {
+    uniquePlayerIds: db.uniquePlayerIds,
+    totalMatches: db.totalMatches,
+    feedback: db.feedback,
+    exportedAt: new Date().toISOString(),
+    storage: getStorageInfo(),
+  };
+}
+
+export async function importAllData(
+  incoming: Partial<LocalDbSchema>
+): Promise<{ importedFeedback: number; totalFeedback: number; stats: StatsData }> {
+  const incomingFeedback = Array.isArray(incoming.feedback) ? incoming.feedback : [];
+  const incomingPlayers = Array.isArray(incoming.uniquePlayerIds)
+    ? incoming.uniquePlayerIds.filter((id): id is string => typeof id === 'string' && id.trim().length > 0)
+    : [];
+  const incomingMatches =
+    typeof incoming.totalMatches === 'number' && incoming.totalMatches > 0
+      ? Math.floor(incoming.totalMatches)
+      : 0;
+
+  const existingFeedback = await getFeedbackList();
+  const byId = new Map<string, FeedbackItem>();
+  for (const item of existingFeedback) {
+    if (item && typeof item.id === 'string') byId.set(item.id, item);
+  }
+
+  let importedFeedback = 0;
+  for (const item of incomingFeedback) {
+    if (!item || typeof item.id !== 'string' || typeof item.title !== 'string') continue;
+    if (!byId.has(item.id)) {
+      byId.set(item.id, {
+        ...item,
+        upvotedBy: Array.isArray(item.upvotedBy) ? item.upvotedBy : [],
+        upvotes: typeof item.upvotes === 'number' ? item.upvotes : 0,
+      });
+      importedFeedback++;
+    }
+  }
+
+  const mergedFeedback = Array.from(byId.values()).sort(
+    (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+  );
+
+  if (USE_REDIS) {
+    await saveFeedbackList(mergedFeedback);
+    if (incomingPlayers.length > 0) {
+      await redisCommand(['SADD', REDIS_KEYS.players, ...incomingPlayers]);
+    }
+    const currentMatchesRaw = await redisCommand<string | number | null>(['GET', REDIS_KEYS.matches]);
+    const currentMatches = Number(currentMatchesRaw) || 0;
+    if (incomingMatches > currentMatches) {
+      await redisCommand(['SET', REDIS_KEYS.matches, incomingMatches]);
+    }
+  } else {
+    const db = await readLocalDb();
+    const playerSet = new Set([...db.uniquePlayerIds, ...incomingPlayers]);
+    db.uniquePlayerIds = Array.from(playerSet);
+    db.totalMatches = Math.max(db.totalMatches, incomingMatches);
+    db.feedback = mergedFeedback;
+    await writeLocalDb(db);
+  }
+
+  const stats = await getStats();
+  return {
+    importedFeedback,
+    totalFeedback: mergedFeedback.length,
+    stats,
+  };
 }

@@ -23,6 +23,11 @@ export interface StatsData {
   fixedCount: number;
 }
 
+export interface StorageInfo {
+  mode: 'redis' | 'local' | 'ephemeral';
+  persistent: boolean;
+}
+
 const PLAYER_ID_KEY = 'poke_brawler_player_id';
 const PLAYER_NAME_KEY = 'poke_brawler_player_name';
 const ADMIN_SECRET_KEY = 'poke_brawler_admin_secret';
@@ -61,6 +66,7 @@ class FeedbackManager {
   private currentContext: string = 'Selection Screen';
   private devModeUnlocked: boolean = false;
   private adminSecret: string = '';
+  private storageInfo: StorageInfo | null = null;
 
   private modal!: HTMLElement;
   private listEl!: HTMLElement;
@@ -306,8 +312,13 @@ class FeedbackManager {
     try {
       const res = await fetch('/api/feedback');
       if (!res.ok) throw new Error('Failed to load feedback');
-      const data = (await res.json()) as { items: FeedbackItem[]; stats: StatsData };
+      const data = (await res.json()) as {
+        items: FeedbackItem[];
+        stats: StatsData;
+        storage?: StorageInfo;
+      };
       this.items = data.items || [];
+      if (data.storage) this.storageInfo = data.storage;
       if (data.stats) this.updateStatsUI(data.stats);
       this.renderList();
     } catch {
@@ -458,8 +469,135 @@ class FeedbackManager {
     }
   }
 
+  private async handleExportBackup(statusEl: HTMLElement) {
+    try {
+      statusEl.textContent = 'Exporting...';
+      statusEl.style.color = '#94a3b8';
+      const res = await fetch('/api/feedback', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'exportBackup', adminSecret: this.adminSecret }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        statusEl.textContent = data.error || 'Export failed';
+        statusEl.style.color = '#f87171';
+        return;
+      }
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      const dateTag = new Date().toISOString().slice(0, 10);
+      a.href = url;
+      a.download = `pokemon-feedback-backup-${dateTag}.json`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      statusEl.textContent = `Saved ${Array.isArray(data.feedback) ? data.feedback.length : 0} items to your PC.`;
+      statusEl.style.color = '#34d399';
+    } catch {
+      statusEl.textContent = 'Export failed';
+      statusEl.style.color = '#f87171';
+    }
+  }
+
+  private async handleImportBackup(file: File, statusEl: HTMLElement) {
+    try {
+      statusEl.textContent = 'Restoring...';
+      statusEl.style.color = '#94a3b8';
+      const text = await file.text();
+      const backup = JSON.parse(text);
+      const res = await fetch('/api/feedback', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'importBackup', adminSecret: this.adminSecret, backup }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        statusEl.textContent = data.error || 'Restore failed';
+        statusEl.style.color = '#f87171';
+        return;
+      }
+      if (Array.isArray(data.items)) this.items = data.items;
+      if (data.stats) this.updateStatsUI(data.stats);
+      if (data.storage) this.storageInfo = data.storage;
+      this.renderList();
+      const barStatus = this.listEl.querySelector('.fb-dev-backup-status') as HTMLElement | null;
+      if (barStatus) {
+        barStatus.textContent = `Restored! Added ${data.importedFeedback ?? 0} feedback items.`;
+        barStatus.style.color = '#34d399';
+      }
+    } catch {
+      statusEl.textContent = 'Invalid JSON backup file';
+      statusEl.style.color = '#f87171';
+    }
+  }
+
+  private buildDevStorageBar(): HTMLElement {
+    const bar = document.createElement('div');
+    bar.style.cssText =
+      'display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;border-radius:7px;font-size:12px;font-weight:700;background:rgba(15,23,42,0.95);border:1px solid #334155;';
+
+    const badge = document.createElement('span');
+    const mode = this.storageInfo?.mode;
+    if (mode === 'redis') {
+      badge.textContent = '🟢 Persistent Cloud DB (Upstash Redis)';
+      badge.style.color = '#34d399';
+    } else if (mode === 'local') {
+      badge.textContent = '💾 Local PC Storage (.data/db.json)';
+      badge.style.color = '#38bdf8';
+    } else {
+      badge.textContent = '⚠️ Temporary /tmp Storage — Connect Upstash Redis in Vercel so data survives deploys';
+      badge.style.color = '#fbbf24';
+      bar.style.borderColor = 'rgba(251,191,36,0.5)';
+    }
+
+    const actions = document.createElement('div');
+    actions.style.cssText = 'display:flex;align-items:center;gap:6px;flex-wrap:wrap;';
+
+    const statusEl = document.createElement('span');
+    statusEl.className = 'fb-dev-backup-status';
+    statusEl.style.cssText = 'font-size:11px;color:#94a3b8;';
+
+    const exportBtn = document.createElement('button');
+    exportBtn.type = 'button';
+    exportBtn.className = 'fb-admin-save';
+    exportBtn.textContent = '⬇ Backup JSON';
+    exportBtn.addEventListener('click', () => void this.handleExportBackup(statusEl));
+
+    const fileInput = document.createElement('input');
+    fileInput.type = 'file';
+    fileInput.accept = 'application/json,.json';
+    fileInput.style.display = 'none';
+    fileInput.addEventListener('change', () => {
+      const file = fileInput.files?.[0];
+      if (file) void this.handleImportBackup(file, statusEl);
+      fileInput.value = '';
+    });
+
+    const importBtn = document.createElement('button');
+    importBtn.type = 'button';
+    importBtn.className = 'fb-dev-btn';
+    importBtn.style.cssText = 'padding:5px 9px;font-family:Rajdhani,sans-serif;font-size:12px;font-weight:700;';
+    importBtn.textContent = '⬆ Restore JSON';
+    importBtn.addEventListener('click', () => fileInput.click());
+
+    actions.appendChild(statusEl);
+    actions.appendChild(exportBtn);
+    actions.appendChild(importBtn);
+    actions.appendChild(fileInput);
+    bar.appendChild(badge);
+    bar.appendChild(actions);
+    return bar;
+  }
+
   private renderList() {
     this.listEl.innerHTML = '';
+
+    if (this.devModeUnlocked) {
+      this.listEl.appendChild(this.buildDevStorageBar());
+    }
 
     const filtered = this.items.filter((item) => {
       if (this.activeFilter === 'fixed') return item.status === 'fixed';

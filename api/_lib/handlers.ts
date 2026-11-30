@@ -2,10 +2,14 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import {
   createFeedback,
   deleteFeedback,
+  exportAllData,
   FeedbackStatus,
   FeedbackType,
   getStats,
+  getStorageInfo,
+  importAllData,
   listFeedback,
+  LocalDbSchema,
   recordPlayerVisit,
   toggleUpvote,
   updateFeedbackFix,
@@ -53,7 +57,8 @@ async function readJsonBody<T = Record<string, unknown>>(req: ApiRequest): Promi
 }
 
 function isAuthorizedAdmin(secret: unknown): boolean {
-  const expected = process.env.ADMIN_SECRET || 'Puji';
+  const expected = process.env.ADMIN_SECRET?.trim();
+  if (!expected) return false;
   return typeof secret === 'string' && secret.trim() === expected;
 }
 
@@ -95,7 +100,7 @@ export async function handleFeedback(req: ApiRequest, res: ApiResponse): Promise
   try {
     if (req.method === 'GET') {
       const data = await listFeedback();
-      sendJson(res, 200, data);
+      sendJson(res, 200, { ...data, storage: getStorageInfo() });
       return;
     }
 
@@ -103,6 +108,7 @@ export async function handleFeedback(req: ApiRequest, res: ApiResponse): Promise
       const body = await readJsonBody<{
         action?: string;
         adminSecret?: string;
+        backup?: Partial<LocalDbSchema>;
         type?: FeedbackType;
         title?: string;
         description?: string;
@@ -116,7 +122,32 @@ export async function handleFeedback(req: ApiRequest, res: ApiResponse): Promise
           sendJson(res, 401, { error: 'Invalid developer passcode' });
           return;
         }
-        sendJson(res, 200, { ok: true });
+        sendJson(res, 200, { ok: true, storage: getStorageInfo() });
+        return;
+      }
+
+      if (body.action === 'exportBackup') {
+        if (!isAuthorizedAdmin(body.adminSecret)) {
+          sendJson(res, 401, { error: 'Invalid developer passcode' });
+          return;
+        }
+        const snapshot = await exportAllData();
+        sendJson(res, 200, snapshot);
+        return;
+      }
+
+      if (body.action === 'importBackup') {
+        if (!isAuthorizedAdmin(body.adminSecret)) {
+          sendJson(res, 401, { error: 'Invalid developer passcode' });
+          return;
+        }
+        if (!body.backup || typeof body.backup !== 'object') {
+          sendJson(res, 400, { error: 'Valid backup JSON payload is required' });
+          return;
+        }
+        const result = await importAllData(body.backup);
+        const data = await listFeedback();
+        sendJson(res, 200, { ...result, items: data.items, storage: getStorageInfo() });
         return;
       }
 
