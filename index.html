@@ -987,6 +987,546 @@
         transform: translateY(-2px);
         background: linear-gradient(135deg, #38bdf8 0%, #0284c7 100%);
       }
+
+      .feedback-banner-btn {
+        background: linear-gradient(135deg, #6366f1 0%, #4338ca 100%);
+        border: 2px solid #c7d2fe;
+        box-shadow: 0 6px 18px rgba(99, 102, 241, 0.4);
+      }
+
+      .feedback-banner-btn:hover {
+        transform: translateY(-2px);
+        background: linear-gradient(135deg, #818cf8 0%, #4f46e5 100%);
+      }
+
+      /* TOP BAR STATS & FEEDBACK BUTTONS */
+      .player-stats-pill {
+        position: absolute;
+        top: 18px;
+        left: 24px;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        background: rgba(15, 23, 42, 0.85);
+        border: 1px solid #334155;
+        border-radius: 6px;
+        padding: 6px 10px;
+        font-family: 'Press Start 2P', monospace;
+        font-size: 8px;
+        color: #cbd5e1;
+        z-index: 5;
+      }
+
+      .player-stats-pill strong {
+        color: #38bdf8;
+      }
+
+      .top-right-actions {
+        position: absolute;
+        top: 18px;
+        right: 24px;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        z-index: 5;
+      }
+
+      .feedback-open-btn {
+        font-family: 'Press Start 2P', monospace;
+        font-size: 8px;
+        padding: 6px 10px;
+        background: linear-gradient(135deg, #4f46e5, #3730a3);
+        color: #f8fafc;
+        border: 1px solid #818cf8;
+        border-radius: 4px;
+        cursor: pointer;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        transition: transform 0.15s ease, filter 0.15s ease;
+      }
+
+      .feedback-open-btn:hover {
+        transform: translateY(-1px);
+        filter: brightness(1.12);
+      }
+
+      .feedback-fixed-badge {
+        background: #10b981;
+        color: #022c22;
+        padding: 2px 5px;
+        border-radius: 3px;
+        font-size: 7px;
+      }
+
+      /* FEEDBACK & DEV FIXES MODAL */
+      #feedback-modal {
+        position: absolute;
+        inset: 0;
+        background: rgba(2, 6, 23, 0.92);
+        backdrop-filter: blur(8px);
+        z-index: 120;
+        display: none;
+        flex-direction: column;
+        padding: 18px 22px;
+        gap: 12px;
+      }
+
+      #feedback-modal.open {
+        display: flex;
+      }
+
+      #feedback-modal input,
+      #feedback-modal textarea,
+      #feedback-modal select {
+        user-select: text;
+        -webkit-user-select: text;
+        font-family: 'Rajdhani', sans-serif;
+      }
+
+      .fb-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 12px;
+        border-bottom: 1px solid #334155;
+        padding-bottom: 10px;
+      }
+
+      .fb-title-wrap {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+      }
+
+      .fb-title {
+        font-family: 'Press Start 2P', monospace;
+        font-size: 13px;
+        color: #f8fafc;
+      }
+
+      .fb-stats-row {
+        display: flex;
+        gap: 10px;
+        flex-wrap: wrap;
+        font-size: 13px;
+        font-weight: 700;
+        color: #94a3b8;
+      }
+
+      .fb-stat-chip {
+        background: rgba(15, 23, 42, 0.9);
+        border: 1px solid #334155;
+        border-radius: 999px;
+        padding: 2px 10px;
+        color: #e2e8f0;
+      }
+
+      .fb-header-actions {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+
+      .fb-dev-btn {
+        font-family: 'Press Start 2P', monospace;
+        font-size: 8px;
+        padding: 7px 10px;
+        background: #1e293b;
+        color: #cbd5e1;
+        border: 1px solid #475569;
+        border-radius: 5px;
+        cursor: pointer;
+      }
+
+      .fb-dev-btn.unlocked {
+        background: #065f46;
+        color: #d1fae5;
+        border-color: #34d399;
+      }
+
+      .fb-close-btn {
+        font-family: 'Press Start 2P', monospace;
+        font-size: 10px;
+        padding: 7px 11px;
+        background: #7f1d1d;
+        color: #fee2e2;
+        border: 1px solid #f87171;
+        border-radius: 5px;
+        cursor: pointer;
+      }
+
+      .fb-dev-auth-bar {
+        display: none;
+        align-items: center;
+        gap: 8px;
+        background: rgba(15, 23, 42, 0.95);
+        border: 1px solid #34d399;
+        border-radius: 8px;
+        padding: 8px 12px;
+        font-size: 14px;
+      }
+
+      .fb-dev-auth-bar.visible {
+        display: flex;
+      }
+
+      .fb-dev-auth-bar input {
+        flex: 1;
+        max-width: 240px;
+        background: #020617;
+        border: 1px solid #475569;
+        border-radius: 5px;
+        color: #f8fafc;
+        padding: 5px 10px;
+        font-size: 14px;
+      }
+
+      .fb-body {
+        display: grid;
+        grid-template-columns: 330px 1fr;
+        gap: 16px;
+        flex: 1;
+        min-height: 0;
+      }
+
+      .fb-form-panel {
+        background: rgba(15, 23, 42, 0.85);
+        border: 1px solid #334155;
+        border-radius: 10px;
+        padding: 14px;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+
+      .fb-panel-heading {
+        font-family: 'Press Start 2P', monospace;
+        font-size: 10px;
+        color: #38bdf8;
+      }
+
+      .fb-type-toggle {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 8px;
+      }
+
+      .fb-type-btn {
+        padding: 8px 6px;
+        border-radius: 6px;
+        border: 1px solid #334155;
+        background: #0f172a;
+        color: #94a3b8;
+        font-family: 'Rajdhani', sans-serif;
+        font-size: 14px;
+        font-weight: 700;
+        cursor: pointer;
+      }
+
+      .fb-type-btn.active[data-type='bug'] {
+        background: rgba(239, 68, 68, 0.2);
+        border-color: #f87171;
+        color: #fecaca;
+      }
+
+      .fb-type-btn.active[data-type='recommendation'] {
+        background: rgba(56, 189, 248, 0.2);
+        border-color: #38bdf8;
+        color: #bae6fd;
+      }
+
+      .fb-field {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+      }
+
+      .fb-field label {
+        font-size: 13px;
+        font-weight: 700;
+        color: #cbd5e1;
+      }
+
+      .fb-field input,
+      .fb-field textarea {
+        background: #020617;
+        border: 1px solid #334155;
+        border-radius: 6px;
+        color: #f8fafc;
+        padding: 8px 10px;
+        font-size: 15px;
+        font-weight: 600;
+        outline: none;
+      }
+
+      .fb-field input:focus,
+      .fb-field textarea:focus {
+        border-color: #38bdf8;
+      }
+
+      .fb-field textarea {
+        resize: vertical;
+        min-height: 92px;
+        max-height: 170px;
+      }
+
+      .fb-context-tag {
+        font-size: 12px;
+        color: #94a3b8;
+        background: #020617;
+        border: 1px dashed #334155;
+        border-radius: 5px;
+        padding: 5px 8px;
+      }
+
+      .fb-submit-btn {
+        margin-top: auto;
+        font-family: 'Press Start 2P', monospace;
+        font-size: 10px;
+        padding: 11px;
+        border-radius: 7px;
+        border: 2px solid #93c5fd;
+        background: linear-gradient(135deg, #2563eb, #1d4ed8);
+        color: #fff;
+        cursor: pointer;
+      }
+
+      .fb-submit-btn:disabled {
+        opacity: 0.6;
+        cursor: not-allowed;
+      }
+
+      .fb-status-msg {
+        font-size: 13px;
+        font-weight: 700;
+        min-height: 18px;
+      }
+
+      .fb-list-panel {
+        background: rgba(15, 23, 42, 0.85);
+        border: 1px solid #334155;
+        border-radius: 10px;
+        padding: 14px;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        min-height: 0;
+      }
+
+      .fb-filter-row {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+
+      .fb-filters {
+        display: flex;
+        gap: 6px;
+        flex-wrap: wrap;
+      }
+
+      .fb-filter-btn {
+        padding: 5px 10px;
+        border-radius: 999px;
+        border: 1px solid #334155;
+        background: #0f172a;
+        color: #94a3b8;
+        font-family: 'Rajdhani', sans-serif;
+        font-size: 13px;
+        font-weight: 700;
+        cursor: pointer;
+      }
+
+      .fb-filter-btn.active {
+        background: #1e293b;
+        border-color: #38bdf8;
+        color: #f8fafc;
+      }
+
+      .fb-list {
+        flex: 1;
+        overflow-y: auto;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        padding-right: 4px;
+      }
+
+      .fb-card {
+        background: rgba(2, 6, 23, 0.88);
+        border: 1px solid #334155;
+        border-radius: 8px;
+        padding: 11px 13px;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+
+      .fb-card.is-fixed {
+        border-color: rgba(16, 185, 129, 0.55);
+        box-shadow: inset 0 0 0 1px rgba(16, 185, 129, 0.15);
+      }
+
+      .fb-card-top {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+        gap: 8px;
+      }
+
+      .fb-badges {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        flex-wrap: wrap;
+      }
+
+      .fb-badge {
+        font-family: 'Press Start 2P', monospace;
+        font-size: 7px;
+        padding: 3px 6px;
+        border-radius: 4px;
+      }
+
+      .fb-badge.bug {
+        background: rgba(239, 68, 68, 0.22);
+        color: #fca5a5;
+        border: 1px solid rgba(248, 113, 113, 0.45);
+      }
+
+      .fb-badge.recommendation {
+        background: rgba(56, 189, 248, 0.2);
+        color: #7dd3fc;
+        border: 1px solid rgba(56, 189, 248, 0.45);
+      }
+
+      .fb-badge.status-open {
+        background: rgba(245, 158, 11, 0.2);
+        color: #fcd34d;
+      }
+
+      .fb-badge.status-in_progress {
+        background: rgba(168, 85, 247, 0.22);
+        color: #d8b4fe;
+      }
+
+      .fb-badge.status-fixed {
+        background: rgba(16, 185, 129, 0.25);
+        color: #6ee7b7;
+        border: 1px solid rgba(52, 211, 153, 0.5);
+      }
+
+      .fb-upvote-btn {
+        background: #0f172a;
+        border: 1px solid #334155;
+        border-radius: 5px;
+        color: #cbd5e1;
+        padding: 3px 8px;
+        font-family: 'Rajdhani', sans-serif;
+        font-size: 13px;
+        font-weight: 700;
+        cursor: pointer;
+      }
+
+      .fb-upvote-btn.upvoted {
+        background: rgba(56, 189, 248, 0.2);
+        border-color: #38bdf8;
+        color: #38bdf8;
+      }
+
+      .fb-card-title {
+        font-size: 16px;
+        font-weight: 800;
+        color: #f8fafc;
+      }
+
+      .fb-card-desc {
+        font-size: 14px;
+        color: #cbd5e1;
+        line-height: 1.35;
+        white-space: pre-wrap;
+      }
+
+      .fb-card-meta {
+        font-size: 12px;
+        color: #64748b;
+        display: flex;
+        gap: 10px;
+        flex-wrap: wrap;
+      }
+
+      .fb-dev-fix-box {
+        margin-top: 4px;
+        background: rgba(6, 78, 59, 0.35);
+        border-left: 3px solid #10b981;
+        border-radius: 4px;
+        padding: 7px 10px;
+        font-size: 14px;
+        color: #d1fae5;
+      }
+
+      .fb-dev-fix-label {
+        font-family: 'Press Start 2P', monospace;
+        font-size: 8px;
+        color: #34d399;
+        margin-bottom: 3px;
+      }
+
+      .fb-admin-controls {
+        margin-top: 6px;
+        padding-top: 8px;
+        border-top: 1px dashed #334155;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+
+      .fb-admin-row {
+        display: flex;
+        gap: 6px;
+        align-items: center;
+      }
+
+      .fb-admin-row select,
+      .fb-admin-row input {
+        background: #0f172a;
+        border: 1px solid #475569;
+        border-radius: 4px;
+        color: #f8fafc;
+        padding: 4px 8px;
+        font-size: 13px;
+      }
+
+      .fb-admin-row input {
+        flex: 1;
+      }
+
+      .fb-admin-save {
+        background: #059669;
+        color: #fff;
+        border: none;
+        border-radius: 4px;
+        padding: 5px 10px;
+        font-family: 'Rajdhani', sans-serif;
+        font-weight: 700;
+        font-size: 13px;
+        cursor: pointer;
+      }
+
+      .fb-admin-del {
+        background: #991b1b;
+        color: #fee2e2;
+        border: none;
+        border-radius: 4px;
+        padding: 5px 8px;
+        font-family: 'Rajdhani', sans-serif;
+        font-weight: 700;
+        font-size: 13px;
+        cursor: pointer;
+      }
     </style>
   </head>
   <body>
@@ -995,7 +1535,18 @@
 
       <!-- PRE-MATCH QUICK BATTLE SELECTION SCREEN -->
       <div id="selection-screen">
-        <button class="sound-toggle-btn" style="position: absolute; top: 20px; right: 24px; font-family: 'Press Start 2P', monospace; font-size: 8px; padding: 6px 10px; background: #1e293b; color: #f1f5f9; border: 1px solid #475569; border-radius: 4px; cursor: pointer;">🔊 SOUND ON</button>
+        <div id="player-stats-pill" class="player-stats-pill" title="Unique players tracked by backend">
+          <span>👥 <strong id="unique-players-count">--</strong> PLAYERS</span>
+          <span>·</span>
+          <span>⚔️ <strong id="total-matches-count">--</strong> MATCHES</span>
+        </div>
+        <div class="top-right-actions">
+          <button id="open-feedback-btn" class="feedback-open-btn">
+            <span>💬 FEEDBACK &amp; FIXES</span>
+            <span id="feedback-fixed-badge" class="feedback-fixed-badge" style="display: none">0 FIXED</span>
+          </button>
+          <button class="sound-toggle-btn" style="font-family: 'Press Start 2P', monospace; font-size: 8px; padding: 6px 10px; background: #1e293b; color: #f1f5f9; border: 1px solid #475569; border-radius: 4px; cursor: pointer;">🔊 SOUND ON</button>
+        </div>
         <div class="menu-header">
           <h1 class="menu-title">⚔️ POKÉMON STADIUM: QUICK BATTLE ⚔️</h1>
           <p class="menu-subtitle">Choose your battle combatant and arena opponent</p>
@@ -1272,6 +1823,77 @@
         <div class="banner-buttons">
           <button id="rematch-btn" class="game-btn">PLAY AGAIN</button>
           <button id="change-fighters-btn" class="game-btn">CHANGE FIGHTERS</button>
+          <button id="banner-feedback-btn" class="game-btn feedback-banner-btn">💬 BUG / IDEA</button>
+        </div>
+      </div>
+
+      <!-- COMMUNITY FEEDBACK & DEV FIXES MODAL -->
+      <div id="feedback-modal" role="dialog" aria-modal="true" aria-label="Community Feedback and Developer Fixes">
+        <div class="fb-header">
+          <div class="fb-title-wrap">
+            <div class="fb-title">💬 FEEDBACK, BUGS &amp; DEV FIXES</div>
+            <div class="fb-stats-row">
+              <span class="fb-stat-chip">👥 <span id="fb-stat-players">0</span> Unique Players</span>
+              <span class="fb-stat-chip">⚔️ <span id="fb-stat-matches">0</span> Matches</span>
+              <span class="fb-stat-chip">🐛 <span id="fb-stat-open">0</span> Open</span>
+              <span class="fb-stat-chip">✅ <span id="fb-stat-fixed">0</span> Fixed</span>
+            </div>
+          </div>
+          <div class="fb-header-actions">
+            <button id="fb-dev-toggle-btn" class="fb-dev-btn">🔧 DEV MODE</button>
+            <button id="fb-close-btn" class="fb-close-btn">✕ CLOSE</button>
+          </div>
+        </div>
+
+        <div id="fb-dev-auth-bar" class="fb-dev-auth-bar">
+          <span>🔑 Developer Passcode:</span>
+          <input id="fb-dev-secret-input" type="password" placeholder="Enter ADMIN_SECRET to post fixes" />
+          <button id="fb-dev-unlock-btn" class="fb-admin-save">UNLOCK</button>
+          <span id="fb-dev-auth-status" style="color: #94a3b8; font-size: 13px;"></span>
+        </div>
+
+        <div class="fb-body">
+          <form id="fb-submit-form" class="fb-form-panel">
+            <div class="fb-panel-heading">SUBMIT REPORT OR IDEA</div>
+            <div class="fb-type-toggle">
+              <button type="button" class="fb-type-btn active" data-type="bug">🐛 Bug Report</button>
+              <button type="button" class="fb-type-btn" data-type="recommendation">💡 Recommendation</button>
+            </div>
+
+            <div class="fb-field">
+              <label for="fb-player-name">Your Trainer Name (optional)</label>
+              <input id="fb-player-name" type="text" maxlength="32" placeholder="Trainer" />
+            </div>
+
+            <div class="fb-field">
+              <label for="fb-title-input">Summary</label>
+              <input id="fb-title-input" type="text" maxlength="120" required placeholder="e.g. Solar Beam hitbox feels too wide" />
+            </div>
+
+            <div class="fb-field">
+              <label for="fb-desc-input">Details</label>
+              <textarea id="fb-desc-input" maxlength="1000" required placeholder="Describe the bug from your side or your idea to improve the game..."></textarea>
+            </div>
+
+            <div id="fb-context-tag" class="fb-context-tag">Matchup: Selection Screen</div>
+            <div id="fb-form-msg" class="fb-status-msg"></div>
+            <button id="fb-submit-btn" type="submit" class="fb-submit-btn">SEND TO DEVELOPER</button>
+          </form>
+
+          <div class="fb-list-panel">
+            <div class="fb-filter-row">
+              <div class="fb-panel-heading">COMMUNITY BOARD &amp; MY FIXES</div>
+              <div class="fb-filters">
+                <button type="button" class="fb-filter-btn active" data-filter="all">All</button>
+                <button type="button" class="fb-filter-btn" data-filter="fixed">✅ Fixed</button>
+                <button type="button" class="fb-filter-btn" data-filter="bug">🐛 Bugs</button>
+                <button type="button" class="fb-filter-btn" data-filter="recommendation">💡 Ideas</button>
+              </div>
+            </div>
+            <div id="fb-list" class="fb-list">
+              <div style="color: #94a3b8; font-size: 14px;">Loading feedback...</div>
+            </div>
+          </div>
         </div>
       </div>
     </div>

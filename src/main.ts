@@ -6,6 +6,7 @@ import { combat, mapExplosionElement } from './combat';
 import { particles } from './particles';
 import { sound } from './audio';
 import { ui, PokemonId, POKEMON_ROSTER } from './ui';
+import { feedbackManager } from './feedback';
 import { Difficulty, Direction, MatchStats } from './types';
 
 class GameApp {
@@ -63,6 +64,7 @@ class GameApp {
     };
 
     ui.init();
+    feedbackManager.init();
 
     const rematchBtn = document.getElementById('rematch-btn');
     if (rematchBtn) {
@@ -117,10 +119,20 @@ class GameApp {
 
     ui.setupFighterHUD(playerMeta, enemyMeta, difficulty);
     ui.showIntro(playerMeta.name, enemyMeta.name);
+    feedbackManager.setMatchContext(`${playerMeta.name} vs ${enemyMeta.name} (${difficulty.toUpperCase()})`);
+    void feedbackManager.trackMatchStart();
   }
 
   private setupInputs() {
     window.addEventListener('keydown', (e) => {
+      const target = e.target as HTMLElement | null;
+      const isTyping =
+        feedbackManager.isOpen() ||
+        target?.tagName === 'INPUT' ||
+        target?.tagName === 'TEXTAREA' ||
+        target?.tagName === 'SELECT';
+      if (isTyping) return;
+
       this.keys[e.code] = true;
 
       if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') {
