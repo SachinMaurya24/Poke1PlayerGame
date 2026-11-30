@@ -17,7 +17,6 @@ export class SpriteSheetManager {
     const promises: Promise<void>[] = [];
 
     for (const dex of dexList) {
-      // Fetch metadata
       const metaPromise = fetch(`/assets/sprites/${dex}/anims.json`)
         .then((res) => res.json())
         .then((meta) => {
@@ -28,7 +27,6 @@ export class SpriteSheetManager {
         });
       promises.push(metaPromise);
 
-      // Sheets to load
       const sheets = ['Walk', 'Attack', 'Hurt', 'Idle'];
       if (dex === '0006' || dex === '0003' || dex === '0009') {
         sheets.push('Shoot');
@@ -96,7 +94,7 @@ export class SpriteAnimator {
   public frameIndex: number = 0;
   private tickTimer: number = 0;
   public isAnimationFinished: boolean = false;
-  public scale: number = 2.4; // Retro scaled up pixel art size
+  public scale: number = 2.65;
 
   constructor(dex: string) {
     this.dex = dex;
@@ -119,7 +117,6 @@ export class SpriteAnimator {
     const meta = spriteManager.getAnimMeta(this.dex, animName);
     if (!meta || meta.frameCount <= 0) return;
 
-    // Convert seconds to approximate 60fps animation ticks
     this.tickTimer += deltaSeconds * 60;
 
     const durations = meta.durations;
@@ -130,11 +127,10 @@ export class SpriteAnimator {
       if (this.frameIndex + 1 < meta.frameCount) {
         this.frameIndex++;
       } else {
-        // End of animation
         if (this.currentAction === 'idle' || this.currentAction === 'walk') {
           this.frameIndex = 0;
         } else if (this.currentAction === 'faint') {
-          this.frameIndex = meta.frameCount - 1; // Stay on last faint frame
+          this.frameIndex = meta.frameCount - 1;
           this.isAnimationFinished = true;
         } else {
           this.isAnimationFinished = true;
@@ -172,25 +168,33 @@ export class SpriteAnimator {
       opacity?: number;
       shadow?: boolean;
       shadowRadius?: number;
+      ghostFilter?: string;
+      overrideAction?: ActionState;
+      overrideDirection?: Direction;
+      overrideFrame?: number;
+      overrideScale?: number;
     }
   ) {
-    const animName = this.getMappedActionName(this.currentAction);
-    const meta = spriteManager.getAnimMeta(this.dex, animName);
-    const img = spriteManager.getImage(this.dex, this.currentAction);
+    const action = options?.overrideAction ?? this.currentAction;
+    const direction = options?.overrideDirection ?? this.currentDirection;
+    const frameIdx = options?.overrideFrame ?? this.frameIndex;
+    const scale = options?.overrideScale ?? this.scale;
 
-    // Draw shadow first
+    const animName = this.getMappedActionName(action);
+    const meta = spriteManager.getAnimMeta(this.dex, animName);
+    const img = spriteManager.getImage(this.dex, action);
+
     if (options?.shadow !== false) {
       ctx.save();
-      ctx.fillStyle = 'rgba(10, 15, 25, 0.45)';
+      ctx.fillStyle = 'rgba(2, 6, 23, 0.5)';
       ctx.beginPath();
       const sRadius = options?.shadowRadius || 24;
-      ctx.ellipse(x, y + 22, sRadius, sRadius * 0.45, 0, 0, Math.PI * 2);
+      ctx.ellipse(x, y + 20, sRadius, sRadius * 0.42, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
     }
 
     if (!img || !meta) {
-      // Fallback placeholder circle if sprite not loaded
       ctx.save();
       ctx.fillStyle = this.dex === '0006' ? '#f08030' : '#6890f0';
       ctx.beginPath();
@@ -203,16 +207,15 @@ export class SpriteAnimator {
     const fw = meta.frameWidth;
     const fh = meta.frameHeight;
     const maxDirs = Math.max(1, Math.floor(img.height / fh));
-    const dirRow = Math.min(this.currentDirection, maxDirs - 1);
-    const col = Math.min(this.frameIndex, meta.frameCount - 1);
+    const dirRow = Math.min(direction, maxDirs - 1);
+    const col = Math.min(frameIdx, meta.frameCount - 1);
 
     const sx = col * fw;
     const sy = dirRow * fh;
 
-    const dw = fw * this.scale;
-    const dh = fh * this.scale;
+    const dw = fw * scale;
+    const dh = fh * scale;
     const dx = Math.round(x - dw / 2);
-    // Align base of sprite to entity's ground feet
     const dy = Math.round(y - dh + 20);
 
     ctx.save();
@@ -222,9 +225,10 @@ export class SpriteAnimator {
       ctx.globalAlpha = options.opacity;
     }
 
-    if (options?.flashWhite) {
-      // Retro hurt blink: draw high brightness / white silhouette
-      ctx.filter = 'brightness(3) contrast(1.5)';
+    if (options?.ghostFilter) {
+      ctx.filter = options.ghostFilter;
+    } else if (options?.flashWhite) {
+      ctx.filter = 'brightness(3.2) contrast(1.4)';
     }
 
     ctx.drawImage(img, sx, sy, fw, fh, dx, dy, dw, dh);

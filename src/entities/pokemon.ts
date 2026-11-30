@@ -4,6 +4,16 @@ import { combat } from '../combat';
 import { sound } from '../audio';
 import { particles } from '../particles';
 
+interface DashAfterimage {
+  x: number;
+  y: number;
+  action: ActionState;
+  direction: Direction;
+  frame: number;
+  life: number;
+  maxLife: number;
+}
+
 export class Pokemon {
   public x: number;
   public y: number;
@@ -21,11 +31,16 @@ export class Pokemon {
   public invincibilityTimer: number = 0;
   public hurtTimer: number = 0;
   public flashTimer: number = 0;
+  public lastHitTimestamp: number = 0;
   public isFainted: boolean = false;
   public isDashing: boolean = false;
   public dashTimer: number = 0;
   public dashVx: number = 0;
   public dashVy: number = 0;
+
+  // Dash visual afterimages
+  private afterimages: DashAfterimage[] = [];
+  private afterimageSpawnTimer: number = 0;
 
   // Action lock & AI difficulty/telegraph
   public actionLockTimer: number = 0;
@@ -42,12 +57,10 @@ export class Pokemon {
   }
 
   public update(dt: number, arenaRadius: number) {
-    // Stamina regen
     if (this.stats.stamina < this.stats.maxStamina && !this.isDashing) {
       this.stats.stamina = Math.min(this.stats.maxStamina, this.stats.stamina + 28 * dt);
     }
 
-    // Hurt timer
     if (this.hurtTimer > 0) {
       this.hurtTimer -= dt;
       if (this.hurtTimer <= 0 && !this.isFainted) {
@@ -77,22 +90,42 @@ export class Pokemon {
       }
     }
 
-    // Dash physics
+    // Update dash afterimages
+    for (let i = this.afterimages.length - 1; i >= 0; i--) {
+      this.afterimages[i].life -= dt;
+      if (this.afterimages[i].life <= 0) {
+        this.afterimages.splice(i, 1);
+      }
+    }
+
+    // Dash physics + spawn ghost afterimages
     if (this.isDashing) {
       this.dashTimer -= dt;
       this.x += this.dashVx * dt;
       this.y += this.dashVy * dt;
+
+      this.afterimageSpawnTimer -= dt;
+      if (this.afterimageSpawnTimer <= 0) {
+        this.afterimageSpawnTimer = 0.032;
+        this.afterimages.push({
+          x: this.x,
+          y: this.y,
+          action: this.currentAction,
+          direction: this.facingDirection,
+          frame: this.animator.frameIndex,
+          life: 0.22,
+          maxLife: 0.22,
+        });
+      }
 
       if (this.dashTimer <= 0) {
         this.isDashing = false;
         this.setAction('idle');
       }
     } else if (this.hurtTimer <= 0 && this.actionLockTimer <= 0 && !this.isFainted) {
-      // Normal movement
       this.x += this.vx * dt;
       this.y += this.vy * dt;
 
-      // Friction
       this.vx *= 0.85;
       this.vy *= 0.85;
     }
@@ -107,7 +140,6 @@ export class Pokemon {
       this.vy = 0;
     }
 
-    // Update sprite animator
     this.animator.setAction(this.currentAction);
     this.animator.setDirection(this.facingDirection);
     this.animator.update(dt);
@@ -136,7 +168,7 @@ export class Pokemon {
     iframeDuration: number = 0.28
   ) {
     if (this.isInvincible || this.isFainted) {
-      combat.spawnDamageNumber(this.x, this.y - 30, 'DODGED!', '#44ccff', 0.85);
+      combat.spawnDamageNumber(this.x, this.y - 34, 'DODGED!', '#7dd3fc', 0.85);
       return;
     }
 
@@ -144,34 +176,32 @@ export class Pokemon {
     const finalDamage = Math.max(1, Math.round(amount * mult));
 
     this.stats.hp = Math.max(0, this.stats.hp - finalDamage);
+    this.lastHitTimestamp = performance.now();
 
-    // Color code damage
     let damageColor = '#ffffff';
     let scale = 1.0;
     if (mult > 1.2) {
-      damageColor = '#ffdd44'; // Gold for super effective
-      scale = 1.35;
+      damageColor = '#fde047';
+      scale = 1.25;
     } else if (mult < 0.8) {
-      damageColor = '#bbbbbb'; // Grey for resisted
+      damageColor = '#cbd5e1';
       scale = 0.85;
     }
 
-    combat.spawnDamageNumber(this.x, this.y - 25, `${finalDamage}`, damageColor, scale);
+    combat.spawnDamageNumber(this.x, this.y - 28, `${finalDamage}`, damageColor, scale);
     if (text) {
       combat.spawnDamageNumber(
         this.x,
-        this.y - 48,
+        this.y - 52,
         text,
-        mult > 1.2 ? '#ff5533' : '#aaaaaa',
-        mult > 1.2 ? 1.0 : 0.75
+        mult > 1.2 ? '#fb7185' : '#94a3b8',
+        mult > 1.2 ? 0.95 : 0.78
       );
     }
 
-    // Apply knockback
     this.vx += knockbackX;
     this.vy += knockbackY;
 
-    // Flash & Hurt
     this.flashTimer = 0.15;
     this.hurtTimer = iframeDuration > 0.1 ? 0.22 : 0.08;
     if (iframeDuration > 0) {
@@ -195,7 +225,15 @@ export class Pokemon {
     this.vx = 0;
     this.vy = 0;
     sound.playFaint();
-    particles.emitExplosion(this.x, this.y, this.stats.element === 'fire' ? 'fire' : 'water');
+    const expElem =
+      this.stats.element === 'fire'
+        ? 'fire'
+        : this.stats.element === 'grass'
+          ? 'grass'
+          : this.stats.element === 'fighting' || this.stats.element === 'steel'
+            ? 'fighting'
+            : 'water';
+    particles.emitExplosion(this.x, this.y, expElem);
   }
 
   public dash(dx: number, dy: number, speed: number = 420, duration: number = 0.22) {
@@ -208,12 +246,12 @@ export class Pokemon {
     this.stats.stamina -= 25;
     this.isDashing = true;
     this.dashTimer = duration;
+    this.afterimageSpawnTimer = 0;
     this.isInvincible = true;
     this.invincibilityTimer = duration + 0.08;
 
     let len = Math.hypot(dx, dy);
     if (len < 0.001) {
-      // Dash in facing direction
       const angle = this.getAngleFromDirection(this.facingDirection);
       dx = Math.cos(angle);
       dy = Math.sin(angle);
@@ -225,7 +263,7 @@ export class Pokemon {
 
     this.setAction('dash', true);
     sound.playDash();
-    particles.emitDashPuff(this.x, this.y, dx, dy);
+    particles.emitDashPuff(this.x, this.y, dx, dy, this.getElementAccentColor());
     return true;
   }
 
@@ -243,7 +281,6 @@ export class Pokemon {
 
   public updateAI(dt: number, target: Pokemon, arenaRadius: number): void {}
 
-  /** Returns difficulty-scaled AI behavior parameters. */
   protected getDifficultyParams() {
     if (this.difficulty === 'hard') {
       return { cooldownMult: 0.9, speedMult: 1.0, spread: 0.08, dodgeChance: 0.85, dodgeCooldown: 2.3, pauseTime: 0.1 };
@@ -254,7 +291,6 @@ export class Pokemon {
     return { cooldownMult: 1.4, speedMult: 0.72, spread: 0.32, dodgeChance: 0.25, dodgeCooldown: 5.5, pauseTime: 0.5 };
   }
 
-  /** Shows a brief warning ring and aim line before an AI ultimate fires. */
   protected startUltTelegraph(targetX: number, targetY: number, color: string, duration: number = 0.45) {
     this.pendingUltTimer = duration;
     this.pendingUltAim = { x: targetX, y: targetY };
@@ -276,10 +312,9 @@ export class Pokemon {
   protected notifyLowStamina() {
     if (this.lowStaminaToastTimer > 0) return;
     this.lowStaminaToastTimer = 0.65;
-    combat.spawnDamageNumber(this.x, this.y - 34, 'LOW STAMINA!', '#fbbf24', 0.8);
+    combat.spawnDamageNumber(this.x, this.y - 36, 'LOW STAMINA!', '#fbbf24', 0.8);
   }
 
-  /** Returns a slightly offset aim point so AI attacks are dodgeable rather than frame-perfect. */
   protected getAimWithSpread(
     targetX: number,
     targetY: number,
@@ -300,8 +335,39 @@ export class Pokemon {
     return {};
   }
 
+  public getElementAccentColor(): string {
+    switch (this.stats.element) {
+      case 'fire':
+        return '#fb923c';
+      case 'water':
+        return '#38bdf8';
+      case 'grass':
+        return '#4ade80';
+      case 'fighting':
+      case 'steel':
+        return '#60a5fa';
+      default:
+        return '#f8fafc';
+    }
+  }
+
+  private getGhostFilter(): string {
+    switch (this.stats.element) {
+      case 'fire':
+        return 'brightness(1.7) sepia(1) hue-rotate(-30deg) saturate(4)';
+      case 'water':
+        return 'brightness(1.7) sepia(1) hue-rotate(175deg) saturate(3.5)';
+      case 'grass':
+        return 'brightness(1.7) sepia(1) hue-rotate(75deg) saturate(3.5)';
+      case 'fighting':
+      case 'steel':
+        return 'brightness(1.8) sepia(1) hue-rotate(185deg) saturate(4)';
+      default:
+        return 'brightness(2)';
+    }
+  }
+
   private getAngleFromDirection(dir: Direction): number {
-    // 0:S, 1:SE, 2:E, 3:NE, 4:N, 5:NW, 6:W, 7:SW
     const angles = [
       Math.PI / 2,
       Math.PI / 4,
@@ -316,11 +382,45 @@ export class Pokemon {
   }
 
   public draw(ctx: CanvasRenderingContext2D) {
+    // 1. Subtle P1 vs CPU ground readability ring
+    if (!this.isFainted) {
+      ctx.save();
+      const ringColor = this.isPlayer ? '#38bdf8' : '#f43f5e';
+      ctx.strokeStyle = ringColor;
+      ctx.globalAlpha = this.isDashing ? 0.75 : 0.45;
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.ellipse(this.x, this.y + 20, this.radius * 1.18, this.radius * 0.52, 0, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Soft inner glow under fighter
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = 0.14;
+      ctx.fillStyle = ringColor;
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // 2. Fading pixel-art dash afterimages
+    const ghostFilter = this.getGhostFilter();
+    for (const ghost of this.afterimages) {
+      const ratio = ghost.life / ghost.maxLife;
+      this.animator.draw(ctx, ghost.x, ghost.y, {
+        opacity: ratio * 0.55,
+        shadow: false,
+        ghostFilter,
+        overrideAction: ghost.action,
+        overrideDirection: ghost.direction,
+        overrideFrame: ghost.frame,
+      });
+    }
+
+    // 3. Main fighter sprite
     this.animator.draw(ctx, this.x, this.y, {
       flashWhite: this.flashTimer > 0,
-      opacity: this.isDashing ? 0.65 : 1.0,
+      opacity: this.isDashing ? 0.85 : 1.0,
       shadow: true,
-      shadowRadius: this.radius * 1.1,
+      shadowRadius: this.radius * 1.08,
     });
   }
 }

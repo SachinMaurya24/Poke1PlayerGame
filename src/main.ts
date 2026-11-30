@@ -2,7 +2,7 @@ import { spriteManager } from './sprite';
 import { arena } from './arena';
 import { Pokemon } from './entities/pokemon';
 import { createPokemon } from './entities/factory';
-import { combat } from './combat';
+import { combat, mapExplosionElement } from './combat';
 import { particles } from './particles';
 import { ui, PokemonId, POKEMON_ROSTER } from './ui';
 import { Difficulty, Direction } from './types';
@@ -20,12 +20,19 @@ class GameApp {
 
   // Input states
   private keys: Record<string, boolean> = {};
+  private mouseScreenX: number = 500;
+  private mouseScreenY: number = 360;
   private mouseX: number = 0;
   private mouseY: number = 0;
   private lastMouseMoveTime: number = 0;
   private isMouseDownLeft: boolean = false;
   private isMouseDownRight: boolean = false;
   private bufferedAction: { type: 'basic' | 'skill1' | 'skill2'; expiresAt: number; fromKeyboard: boolean } | null = null;
+
+  // Smooth dynamic camera (keeps full stadium framed and subtly zooms during close clashes)
+  private camX: number = 0;
+  private camY: number = 0;
+  private camZoom: number = 0.75;
 
   // Screen shake
   private screenShakeAmount: number = 0;
@@ -39,10 +46,8 @@ class GameApp {
     this.canvas = document.getElementById('game-canvas') as HTMLCanvasElement;
     this.ctx = this.canvas.getContext('2d')!;
 
-    // Set up inputs
     this.setupInputs();
 
-    // Setup UI Callbacks
     ui.onStartBattleCallback = (playerId: PokemonId, botId: PokemonId, difficulty: Difficulty) => {
       this.currentPlayerId = playerId;
       this.currentBotId = botId;
@@ -52,7 +57,6 @@ class GameApp {
 
     ui.init();
 
-    // Hook rematch button
     const rematchBtn = document.getElementById('rematch-btn');
     if (rematchBtn) {
       rematchBtn.addEventListener('click', () => {
@@ -60,14 +64,11 @@ class GameApp {
       });
     }
 
-    // Preload sprites for all 4 Pokémon: Venusaur (0003), Charizard (0006), Blastoise (0009), Lucario (0448)
     await spriteManager.preload(['0003', '0006', '0009', '0448']);
 
-    // Default fighter setup for HUD
     this.player = createPokemon('charizard', -180, 0, true);
     this.enemy = createPokemon('blastoise', 180, 0, false);
 
-    // Start game loop
     this.lastTime = performance.now();
     requestAnimationFrame((t) => this.loop(t));
   }
@@ -88,8 +89,12 @@ class GameApp {
     combat.meleeHitboxes = [];
     combat.damageNumbers = [];
     combat.telegraphs = [];
+    particles.clear();
     this.bufferedAction = null;
     this.totalPlayerDamage = 0;
+    this.camX = 0;
+    this.camY = 0;
+    this.camZoom = 0.75;
 
     const playerMeta = POKEMON_ROSTER[playerId];
     const enemyMeta = POKEMON_ROSTER[botId];
@@ -128,13 +133,21 @@ class GameApp {
       const scaleX = this.canvas.width / rect.width;
       const scaleY = this.canvas.height / rect.height;
 
-      this.mouseX = (e.clientX - rect.left) * scaleX - this.canvas.width / 2;
-      this.mouseY = (e.clientY - rect.top) * scaleY - this.canvas.height / 2;
+      this.mouseScreenX = (e.clientX - rect.left) * scaleX;
+      this.mouseScreenY = (e.clientY - rect.top) * scaleY;
+      this.updateWorldMouse();
       this.lastMouseMoveTime = performance.now();
     });
 
     this.canvas.addEventListener('mousedown', (e) => {
+      const rect = this.canvas.getBoundingClientRect();
+      const scaleX = this.canvas.width / rect.width;
+      const scaleY = this.canvas.height / rect.height;
+      this.mouseScreenX = (e.clientX - rect.left) * scaleX;
+      this.mouseScreenY = (e.clientY - rect.top) * scaleY;
+      this.updateWorldMouse();
       this.lastMouseMoveTime = performance.now();
+
       if (e.button === 0) {
         this.isMouseDownLeft = true;
         this.handleBasicAttack(false);
@@ -153,6 +166,35 @@ class GameApp {
     });
 
     this.canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+  }
+
+  private updateWorldMouse() {
+    this.mouseX = (this.mouseScreenX - this.canvas.width / 2) / this.camZoom + this.camX;
+    this.mouseY = (this.mouseScreenY - this.canvas.height / 2) / this.camZoom + this.camY;
+  }
+
+  private updateCamera(dt: number) {
+    if (!this.player || !this.enemy) return;
+
+    const midX = (this.player.x + this.enemy.x) * 0.5;
+    const midY = (this.player.y + this.enemy.y) * 0.5;
+    const dist = Math.hypot(this.player.x - this.enemy.x, this.player.y - this.enemy.y);
+
+    // Base zoom 0.72 fits the entire stadium + wall cleanly inside 1000x720; zooms in gently on close clashes
+    const closeness = Math.max(0, Math.min(1, 1 - (dist - 120) / 420));
+    const targetZoom = ui.gameState === 'fighting' ? 0.73 + closeness * 0.14 : 0.73;
+
+    // Gentle camera lead toward midpoint, clamped so the arena stays well framed
+    const maxPan = 75 * (targetZoom - 0.7) * 5;
+    const targetX = Math.max(-maxPan, Math.min(maxPan, midX * 0.28));
+    const targetY = Math.max(-maxPan, Math.min(maxPan, midY * 0.28));
+
+    const lerp = Math.min(1, dt * 4.5);
+    this.camX += (targetX - this.camX) * lerp;
+    this.camY += (targetY - this.camY) * lerp;
+    this.camZoom += (targetZoom - this.camZoom) * lerp;
+
+    this.updateWorldMouse();
   }
 
   private handleDash() {
@@ -218,7 +260,7 @@ class GameApp {
     }
   }
 
-  private processPlayerMovement(dt: number) {
+  private processPlayerMovement(_dt: number) {
     if (!this.player || this.player.isDashing || this.player.isFainted || this.player.hurtTimer > 0) return;
 
     let moveX = 0;
@@ -262,10 +304,15 @@ class GameApp {
           this.enemy.takeDamage(p.damage, p.element, kx, ky, p.isBasic ? 0.05 : 0.28);
           this.totalPlayerDamage += Math.max(0, preHp - this.enemy.stats.hp);
 
+          if (!p.isBasic) {
+            this.screenShakeAmount = Math.max(this.screenShakeAmount, p.scale ? p.scale * 4.5 : 5);
+            arena.triggerCenterPulse(this.player.getElementAccentColor(), 0.9);
+          }
+
           if (p.isFireBlast && !p.hasExploded) {
             combat.explodeFireBlast(p);
           } else {
-            particles.emitExplosion(p.x, p.y, p.element === 'fire' ? 'fire' : 'water');
+            particles.emitExplosion(p.x, p.y, mapExplosionElement(p.element));
           }
 
           if (!p.piercing) {
@@ -282,8 +329,11 @@ class GameApp {
           const ky = p.vy * 0.35;
           this.player.takeDamage(p.damage, p.element, kx, ky, p.isBasic ? 0.05 : 0.28);
 
-          particles.emitExplosion(p.x, p.y, p.element === 'fire' ? 'fire' : 'water');
-          this.screenShakeAmount = Math.max(this.screenShakeAmount, p.scale ? p.scale * 6 : 4);
+          particles.emitExplosion(p.x, p.y, mapExplosionElement(p.element));
+          this.screenShakeAmount = Math.max(this.screenShakeAmount, p.scale ? p.scale * 5.5 : 4);
+          if (!p.isBasic) {
+            arena.triggerCenterPulse(this.enemy.getElementAccentColor(), 0.85);
+          }
 
           if (!p.piercing) {
             combat.projectiles.splice(i, 1);
@@ -309,7 +359,8 @@ class GameApp {
           this.enemy.takeDamage(m.damage, m.element, kx, ky);
           this.totalPlayerDamage += Math.max(0, preHp - this.enemy.stats.hp);
 
-          this.screenShakeAmount = 7;
+          this.screenShakeAmount = Math.max(this.screenShakeAmount, 7);
+          arena.triggerCenterPulse(this.player.getElementAccentColor(), 1.0);
         }
       } else if (m.owner === 'enemy' && this.player && !this.player.isFainted) {
         const dist = Math.hypot(m.x - this.player.x, m.y - this.player.y);
@@ -320,7 +371,8 @@ class GameApp {
           const ky = Math.sin(angle) * 320;
 
           this.player.takeDamage(m.damage, m.element, kx, ky);
-          this.screenShakeAmount = 9;
+          this.screenShakeAmount = Math.max(this.screenShakeAmount, 8.5);
+          arena.triggerCenterPulse(this.enemy.getElementAccentColor(), 1.0);
         }
       }
     }
@@ -359,6 +411,8 @@ class GameApp {
       this.enemy.update(dt, arena.radius);
     }
 
+    this.updateCamera(dt);
+
     combat.update(dt, arena.radius);
     particles.update(dt);
 
@@ -372,7 +426,7 @@ class GameApp {
     }
 
     if (this.screenShakeAmount > 0) {
-      this.screenShakeAmount = Math.max(0, this.screenShakeAmount - dt * 25);
+      this.screenShakeAmount = Math.max(0, this.screenShakeAmount - dt * 26);
     }
 
     this.render();
@@ -388,6 +442,7 @@ class GameApp {
     ctx.save();
     ctx.clearRect(0, 0, width, height);
 
+    // Apply smooth dynamic camera transform + screen shake
     ctx.translate(width / 2, height / 2);
 
     if (this.screenShakeAmount > 0) {
@@ -396,14 +451,18 @@ class GameApp {
       ctx.translate(shakeX, shakeY);
     }
 
+    ctx.scale(this.camZoom, this.camZoom);
+    ctx.translate(-this.camX, -this.camY);
+
     // 1. Colosseum Arena
     arena.draw(ctx);
 
-    // 2. Ground Marks & Enemy Telegraphs
+    // 2. Ground Marks, Elemental Ground Lighting & Enemy Telegraphs
     particles.drawGroundMarks(ctx);
+    combat.drawProjectileGroundLights(ctx);
     combat.drawTelegraphs(ctx);
 
-    // 3. Entities
+    // 3. Entities (sorted by Y for proper 2.5D overlap)
     if (this.player && this.enemy) {
       const entities = [this.player, this.enemy];
       entities.sort((a, b) => a.y - b.y);
@@ -412,15 +471,20 @@ class GameApp {
       }
     }
 
-    // 4. Projectiles & Slashes
+    // 4. Projectiles & Particles
     combat.drawProjectiles(ctx);
     particles.draw(ctx);
 
-    // 5. Floating Numbers
+    // 5. Floating Stadium Motes / Atmospheric Depth
+    arena.drawAtmosphere(ctx);
+
+    // 6. Floating Damage Numbers
     combat.drawDamageNumbers(ctx);
 
-    // 6. Crosshair Reticle
-    this.drawReticle(ctx);
+    // 7. Crosshair Reticle
+    if (ui.gameState !== 'menu') {
+      this.drawReticle(ctx);
+    }
 
     ctx.restore();
   }
@@ -428,26 +492,24 @@ class GameApp {
   private drawReticle(ctx: CanvasRenderingContext2D) {
     ctx.save();
 
-    // Directional aim line & close-range melee arc preview during combat
     if (ui.gameState === 'fighting' && this.player && !this.player.isFainted) {
       const dx = this.mouseX - this.player.x;
       const dy = this.mouseY - this.player.y;
       const dist = Math.hypot(dx, dy);
-      if (dist > 12) {
+      if (dist > 14) {
         const angle = Math.atan2(dy, dx);
         ctx.save();
-        ctx.strokeStyle = 'rgba(56, 189, 248, 0.28)';
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.22)';
         ctx.lineWidth = 2;
-        ctx.setLineDash([6, 6]);
+        ctx.setLineDash([6, 7]);
         ctx.beginPath();
-        ctx.moveTo(this.player.x + Math.cos(angle) * 26, this.player.y + Math.sin(angle) * 26);
+        ctx.moveTo(this.player.x + Math.cos(angle) * 28, this.player.y + Math.sin(angle) * 28);
         ctx.lineTo(this.mouseX, this.mouseY);
         ctx.stroke();
 
-        // Melee arc preview when cursor is near the player
         if (dist < 125) {
           ctx.setLineDash([]);
-          ctx.strokeStyle = 'rgba(250, 204, 21, 0.45)';
+          ctx.strokeStyle = 'rgba(250, 204, 21, 0.5)';
           ctx.lineWidth = 2.5;
           ctx.beginPath();
           ctx.arc(this.player.x, this.player.y, 58, angle - 0.55, angle + 0.55);
@@ -459,6 +521,8 @@ class GameApp {
 
     ctx.strokeStyle = '#38bdf8';
     ctx.lineWidth = 2;
+    ctx.shadowColor = '#38bdf8';
+    ctx.shadowBlur = 8;
 
     ctx.beginPath();
     ctx.arc(this.mouseX, this.mouseY, 12, 0, Math.PI * 2);
@@ -475,9 +539,9 @@ class GameApp {
     ctx.lineTo(this.mouseX, this.mouseY + 18);
     ctx.stroke();
 
-    ctx.fillStyle = '#ff4444';
+    ctx.fillStyle = '#f43f5e';
     ctx.beginPath();
-    ctx.arc(this.mouseX, this.mouseY, 2.5, 0, Math.PI * 2);
+    ctx.arc(this.mouseX, this.mouseY, 2.8, 0, Math.PI * 2);
     ctx.fill();
 
     ctx.restore();
