@@ -75,7 +75,9 @@ export class SpriteSheetManager {
 
   public getImage(dex: string, action: string): HTMLImageElement | null {
     let sheetName = action.charAt(0).toUpperCase() + action.slice(1);
-    if (action === 'shoot' && dex === '0448') {
+    if (action === 'dash') {
+      sheetName = 'Walk';
+    } else if (action === 'shoot' && dex === '0448') {
       sheetName = 'Charge';
     } else if (action === 'faint') {
       sheetName = dex === '0009' || dex === '0003' ? 'Sleep' : 'Faint';

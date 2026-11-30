@@ -2,6 +2,18 @@ import { Projectile, MeleeHitbox, DamageNumber, Telegraph, PokemonElement } from
 import { particles, ExplosionElement } from './particles';
 import { sound } from './audio';
 
+const TYPE_CHART: Record<string, Partial<Record<string, number>>> = {
+  fire: { grass: 1.75, steel: 1.75, water: 0.65, fire: 0.65, dragon: 0.75 },
+  water: { fire: 1.75, water: 0.65, grass: 0.65, dragon: 0.75 },
+  grass: { water: 1.75, fire: 0.65, grass: 0.65, poison: 0.65, flying: 0.65, steel: 0.65, dragon: 0.75 },
+  fighting: { steel: 1.75, normal: 1.5, flying: 0.65, poison: 0.65 },
+  steel: { fire: 0.65, water: 0.65, steel: 0.65 },
+  dragon: { steel: 0.65, dragon: 1.5 },
+  flying: { grass: 1.5, fighting: 1.5, steel: 0.65 },
+  poison: { grass: 1.75, poison: 0.65, steel: 0.5 },
+  normal: { steel: 0.65 },
+};
+
 export function mapExplosionElement(element: PokemonElement): ExplosionElement {
   if (element === 'fire') return 'fire';
   if (element === 'grass') return 'grass';
@@ -157,34 +169,27 @@ export class CombatSystem {
 
   public calculateTypeMultiplier(
     attackerElement: string,
-    defenderElement: string
+    defenderElement: string,
+    defenderSecondaryElement?: string
   ): { mult: number; text?: string } {
-    if (
-      (attackerElement === 'water' && defenderElement === 'fire') ||
-      (attackerElement === 'fire' && defenderElement === 'grass') ||
-      (attackerElement === 'grass' && defenderElement === 'water') ||
-      (attackerElement === 'fire' && defenderElement === 'steel') ||
-      (attackerElement === 'fighting' && defenderElement === 'steel')
-    ) {
-      return { mult: 1.85, text: 'SUPER EFFECTIVE!' };
+    const chart = TYPE_CHART[attackerElement];
+    const primaryMult = chart?.[defenderElement] ?? 1.0;
+    const secondaryMult = defenderSecondaryElement ? (chart?.[defenderSecondaryElement] ?? 1.0) : 1.0;
+    let mult = primaryMult * secondaryMult;
+
+    if (attackerElement === 'dragon' && mult === 1.0) {
+      mult = 1.15;
     }
 
-    if (
-      (attackerElement === 'fire' && defenderElement === 'water') ||
-      (attackerElement === 'water' && defenderElement === 'grass') ||
-      (attackerElement === 'grass' && defenderElement === 'fire') ||
-      (attackerElement === 'grass' && defenderElement === 'steel') ||
-      (attackerElement === 'water' && defenderElement === 'water') ||
-      (attackerElement === 'fire' && defenderElement === 'fire')
-    ) {
-      return { mult: 0.6, text: 'RESISTED' };
-    }
+    mult = Math.max(0.45, Math.min(2.1, mult));
 
-    if (attackerElement === 'dragon') {
-      return { mult: 1.15, text: '' };
+    if (mult >= 1.35) {
+      return { mult, text: 'SUPER EFFECTIVE!' };
     }
-
-    return { mult: 1.0, text: '' };
+    if (mult <= 0.75) {
+      return { mult, text: 'RESISTED' };
+    }
+    return { mult, text: '' };
   }
 
   /** Projects dynamic colored light pools onto the stadium turf beneath flying projectiles. */

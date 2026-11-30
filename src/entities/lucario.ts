@@ -78,6 +78,7 @@ export class Lucario extends Pokemon {
         attackPower: 110,
         defense: 70,
         element: 'fighting',
+        secondaryElement: 'steel',
       },
       x,
       y

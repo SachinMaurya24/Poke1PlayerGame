@@ -78,6 +78,7 @@ export class Venusaur extends Pokemon {
         attackPower: 82,
         defense: 83,
         element: 'grass',
+        secondaryElement: 'poison',
       },
       x,
       y

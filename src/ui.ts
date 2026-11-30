@@ -1,7 +1,8 @@
 import { Pokemon } from './entities/pokemon';
 import { SpriteAnimator, spriteManager } from './sprite';
 import { sound } from './audio';
-import { Difficulty, Direction } from './types';
+import { combat } from './combat';
+import { Difficulty, Direction, MatchStats, PokemonElement } from './types';
 
 export type GameState = 'menu' | 'intro' | 'fighting' | 'finished';
 export type PokemonId = 'charizard' | 'blastoise' | 'venusaur' | 'lucario';
@@ -11,6 +12,8 @@ export interface PokemonMeta {
   name: string;
   dex: string;
   title: string;
+  element: PokemonElement;
+  secondaryElement?: PokemonElement;
   typeBadge1: string;
   typeClass1: string;
   typeBadge2?: string;
@@ -21,8 +24,14 @@ export interface PokemonMeta {
   hp: number;
   speed: number;
   power: number;
-  skills: { key: string; name: string; icon: string }[];
+  skills: { key: string; name: string; icon: string; cost: number; desc: string }[];
 }
+
+const DIFFICULTY_HINTS: Record<Difficulty, string> = {
+  easy: 'Relaxed AI · Slower movement & fewer dodges',
+  normal: 'Balanced AI · Smart spacing & moderate dodges',
+  hard: 'Aggressive AI · Fast cooldowns & sharp dodges',
+};
 
 export const POKEMON_ROSTER: Record<PokemonId, PokemonMeta> = {
   charizard: {
@@ -30,6 +39,8 @@ export const POKEMON_ROSTER: Record<PokemonId, PokemonMeta> = {
     name: 'CHARIZARD',
     dex: '0006',
     title: 'Flame Pokémon',
+    element: 'fire',
+    secondaryElement: 'flying',
     typeBadge1: 'FIRE',
     typeClass1: 'type-fire',
     typeBadge2: 'FLYING',
@@ -41,10 +52,10 @@ export const POKEMON_ROSTER: Record<PokemonId, PokemonMeta> = {
     speed: 215,
     power: 84,
     skills: [
-      { key: 'L-CLICK', name: 'Flamethrower', icon: '🔥' },
-      { key: 'R-CLICK', name: 'Dragon Claw', icon: '⚔️' },
-      { key: 'SPACE', name: 'Fire Blast', icon: '💥' },
-      { key: 'SHIFT', name: 'Wing Dash', icon: '💨' },
+      { key: 'L-CLICK', name: 'Flamethrower', icon: '🔥', cost: 0, desc: 'Fast firebolt poke (0 ST)' },
+      { key: 'R-CLICK', name: 'Dragon Claw', icon: '⚔️', cost: 18, desc: 'Lunging draconic cleave (18 ST)' },
+      { key: 'SPACE', name: 'Fire Blast', icon: '💥', cost: 32, desc: 'Star fireball that splits into 5 bursts (32 ST)' },
+      { key: 'SHIFT', name: 'Wing Dash', icon: '💨', cost: 25, desc: 'Invulnerable evasive dash (25 ST)' },
     ],
   },
   blastoise: {
@@ -52,6 +63,7 @@ export const POKEMON_ROSTER: Record<PokemonId, PokemonMeta> = {
     name: 'BLASTOISE',
     dex: '0009',
     title: 'Shellfish Pokémon',
+    element: 'water',
     typeBadge1: 'WATER',
     typeClass1: 'type-water',
     portrait: '/assets/portraits/blastoise_Normal.png',
@@ -61,10 +73,10 @@ export const POKEMON_ROSTER: Record<PokemonId, PokemonMeta> = {
     speed: 185,
     power: 83,
     skills: [
-      { key: 'L-CLICK', name: 'Water Gun', icon: '💧' },
-      { key: 'R-CLICK', name: 'Skull Bash', icon: '🛡️' },
-      { key: 'SPACE', name: 'Hydro Pump', icon: '🌊' },
-      { key: 'SHIFT', name: 'Rapid Spin', icon: '💨' },
+      { key: 'L-CLICK', name: 'Water Gun', icon: '💧', cost: 0, desc: 'Twin pressurized water bolts (0 ST)' },
+      { key: 'R-CLICK', name: 'Skull Bash', icon: '🛡️', cost: 20, desc: 'Heavy lunging shell tackle (20 ST)' },
+      { key: 'SPACE', name: 'Hydro Pump', icon: '🌊', cost: 32, desc: 'Piercing high-pressure water cannon (32 ST)' },
+      { key: 'SHIFT', name: 'Rapid Spin', icon: '💨', cost: 25, desc: 'Invulnerable spinning dash (25 ST)' },
     ],
   },
   venusaur: {
@@ -72,6 +84,8 @@ export const POKEMON_ROSTER: Record<PokemonId, PokemonMeta> = {
     name: 'VENUSAUR',
     dex: '0003',
     title: 'Seed Pokémon',
+    element: 'grass',
+    secondaryElement: 'poison',
     typeBadge1: 'GRASS',
     typeClass1: 'type-grass',
     typeBadge2: 'POISON',
@@ -83,10 +97,10 @@ export const POKEMON_ROSTER: Record<PokemonId, PokemonMeta> = {
     speed: 180,
     power: 82,
     skills: [
-      { key: 'L-CLICK', name: 'Razor Leaf', icon: '🍃' },
-      { key: 'R-CLICK', name: 'Vine Whip', icon: '🌿' },
-      { key: 'SPACE', name: 'Solar Beam', icon: '☀️' },
-      { key: 'SHIFT', name: 'Petal Dash', icon: '🌸' },
+      { key: 'L-CLICK', name: 'Razor Leaf', icon: '🍃', cost: 0, desc: 'Spinning leaf blade poke (0 ST)' },
+      { key: 'R-CLICK', name: 'Vine Whip', icon: '🌿', cost: 20, desc: 'Wide dual vine lash (20 ST)' },
+      { key: 'SPACE', name: 'Solar Beam', icon: '☀️', cost: 35, desc: 'Piercing solar energy beam (35 ST)' },
+      { key: 'SHIFT', name: 'Petal Dash', icon: '🌸', cost: 25, desc: 'Invulnerable petal dash (25 ST)' },
     ],
   },
   lucario: {
@@ -94,6 +108,8 @@ export const POKEMON_ROSTER: Record<PokemonId, PokemonMeta> = {
     name: 'LUCARIO',
     dex: '0448',
     title: 'Aura Pokémon',
+    element: 'fighting',
+    secondaryElement: 'steel',
     typeBadge1: 'FIGHTING',
     typeClass1: 'type-fighting',
     typeBadge2: 'STEEL',
@@ -105,10 +121,10 @@ export const POKEMON_ROSTER: Record<PokemonId, PokemonMeta> = {
     speed: 230,
     power: 110,
     skills: [
-      { key: 'L-CLICK', name: 'Aura Sphere', icon: '🔮' },
-      { key: 'R-CLICK', name: 'Close Combat', icon: '🥊' },
-      { key: 'SPACE', name: 'Bone Rush', icon: '⚡' },
-      { key: 'SHIFT', name: 'Extreme Speed', icon: '💨' },
+      { key: 'L-CLICK', name: 'Aura Sphere', icon: '🔮', cost: 0, desc: 'Focused aura orb poke (0 ST)' },
+      { key: 'R-CLICK', name: 'Close Combat', icon: '🥊', cost: 20, desc: 'Lunging rush of heavy punches (20 ST)' },
+      { key: 'SPACE', name: 'Bone Rush', icon: '⚡', cost: 30, desc: 'High-impact aura bone strike (30 ST)' },
+      { key: 'SHIFT', name: 'Extreme Speed', icon: '💨', cost: 22, desc: 'Lightning-fast evasive dash (22 ST)' },
     ],
   },
 };
@@ -127,8 +143,10 @@ export class UIManager {
   private vsCpuAnimator: SpriteAnimator = new SpriteAnimator('0009');
   private vsP1Name!: HTMLElement;
   private vsCpuName!: HTMLElement;
+  private vsMatchupPill!: HTMLElement;
   private vsStatsEl!: HTMLElement;
   private vsMovesEl!: HTMLElement;
+  private difficultyHintEl!: HTMLElement;
 
   // In-Game Top HUD
   private playerCardName!: HTMLElement;
@@ -145,6 +163,7 @@ export class UIManager {
   private enemyHpBar!: HTMLElement;
   private enemyHpDelayBar!: HTMLElement;
   private enemyHpText!: HTMLElement;
+  private enemyStaminaBar!: HTMLElement;
   private enemyPortrait!: HTMLImageElement;
   private enemyPortraitBox!: HTMLElement;
 
@@ -152,13 +171,16 @@ export class UIManager {
   private lastEnemyHitSeen: number = 0;
 
   private timerText!: HTMLElement;
+  private diffBadge!: HTMLElement;
 
   // Action Hotbar Slots
   private slotEls: HTMLElement[] = [];
+  private slotCosts: HTMLElement[] = [];
   private slotIcons: HTMLElement[] = [];
   private slotNames: HTMLElement[] = [];
   private slotKeys: HTMLElement[] = [];
   private slotOverlays: HTMLElement[] = [];
+  private prevCooldowns: number[] = [0, 0, 0, 0];
 
   // Match Banner Overlay
   private bannerOverlay!: HTMLElement;
@@ -168,6 +190,7 @@ export class UIManager {
   private changeFightersBtn!: HTMLElement;
 
   private matchTime: number = 0;
+  private winStreak: number = 0;
   public gameState: GameState = 'menu';
 
   public init() {
@@ -178,8 +201,10 @@ export class UIManager {
     this.vsCtx = this.vsCanvas ? this.vsCanvas.getContext('2d') : null;
     this.vsP1Name = document.getElementById('vs-p1-name')!;
     this.vsCpuName = document.getElementById('vs-cpu-name')!;
+    this.vsMatchupPill = document.getElementById('vs-matchup-pill')!;
     this.vsStatsEl = document.getElementById('vs-stats-compare')!;
     this.vsMovesEl = document.getElementById('vs-moves-strip')!;
+    this.difficultyHintEl = document.getElementById('difficulty-hint')!;
 
     // Top HUD
     this.playerCardName = document.getElementById('player-name')!;
@@ -196,16 +221,19 @@ export class UIManager {
     this.enemyHpBar = document.getElementById('enemy-hp-fill')!;
     this.enemyHpDelayBar = document.getElementById('enemy-hp-delay')!;
     this.enemyHpText = document.getElementById('enemy-hp-text')!;
+    this.enemyStaminaBar = document.getElementById('enemy-stamina-fill')!;
     this.enemyPortrait = document.getElementById('enemy-portrait') as HTMLImageElement;
     this.enemyPortraitBox = this.enemyPortrait.parentElement!;
 
     this.timerText = document.getElementById('match-timer')!;
+    this.diffBadge = document.getElementById('match-difficulty-badge')!;
 
     // Action Slots (4 slots)
     for (let i = 0; i < 4; i++) {
       const iconEl = document.getElementById(`skill-icon-${i}`)!;
       this.slotIcons.push(iconEl);
       this.slotEls.push(iconEl.parentElement!);
+      this.slotCosts.push(document.getElementById(`skill-cost-${i}`)!);
       this.slotNames.push(document.getElementById(`skill-name-${i}`)!);
       this.slotKeys.push(document.getElementById(`skill-key-${i}`)!);
       this.slotOverlays.push(document.getElementById(`skill-cd-${i}`)!);
@@ -279,6 +307,9 @@ export class UIManager {
         diffBtns.forEach((b) => b.classList.remove('selected'));
         btn.classList.add('selected');
         this.selectedDifficulty = (btn.getAttribute('data-diff') as Difficulty) || 'easy';
+        if (this.difficultyHintEl) {
+          this.difficultyHintEl.textContent = DIFFICULTY_HINTS[this.selectedDifficulty];
+        }
       });
     });
 
@@ -300,7 +331,8 @@ export class UIManager {
 
   private refreshVsPreview() {
     const p1 = POKEMON_ROSTER[this.selectedPlayerId];
-    const cpuId: PokemonId = this.selectedBotId === 'random' ? 'blastoise' : this.selectedBotId;
+    const isRandomCpu = this.selectedBotId === 'random';
+    const cpuId: PokemonId = isRandomCpu ? 'blastoise' : (this.selectedBotId as PokemonId);
     const cpu = POKEMON_ROSTER[cpuId];
 
     this.vsP1Animator = new SpriteAnimator(p1.dex);
@@ -316,29 +348,52 @@ export class UIManager {
       this.vsP1Name.style.color = p1.color;
     }
     if (this.vsCpuName) {
-      this.vsCpuName.textContent = cpu.name;
-      this.vsCpuName.style.color = cpu.color;
+      this.vsCpuName.textContent = isRandomCpu ? 'RANDOM [?]' : cpu.name;
+      this.vsCpuName.style.color = isRandomCpu ? '#facc15' : cpu.color;
+    }
+
+    if (this.vsMatchupPill) {
+      if (isRandomCpu) {
+        this.vsMatchupPill.textContent = '🎲 MYSTERY TYPE MATCHUP';
+        this.vsMatchupPill.className = 'vs-matchup-pill mystery';
+      } else {
+        const p1ToCpu = combat.calculateTypeMultiplier(p1.element, cpu.element, cpu.secondaryElement);
+        const cpuToP1 = combat.calculateTypeMultiplier(cpu.element, p1.element, p1.secondaryElement);
+        if (p1ToCpu.mult >= 1.35 && cpuToP1.mult < 1.35) {
+          this.vsMatchupPill.textContent = `⚡ ${p1.name} ADVANTAGE (${p1ToCpu.mult.toFixed(2)}×)`;
+          this.vsMatchupPill.className = 'vs-matchup-pill advantage';
+        } else if (cpuToP1.mult >= 1.35 && p1ToCpu.mult < 1.35) {
+          this.vsMatchupPill.textContent = `🛡️ ${cpu.name} ADVANTAGE (${cpuToP1.mult.toFixed(2)}×)`;
+          this.vsMatchupPill.className = 'vs-matchup-pill disadvantage';
+        } else if (p1ToCpu.mult >= 1.35 && cpuToP1.mult >= 1.35) {
+          this.vsMatchupPill.textContent = '💥 VOLATILE · BOTH SUPER EFFECTIVE';
+          this.vsMatchupPill.className = 'vs-matchup-pill mystery';
+        } else {
+          this.vsMatchupPill.textContent = '⚖️ EVEN TYPE MATCHUP';
+          this.vsMatchupPill.className = 'vs-matchup-pill';
+        }
+      }
     }
 
     if (this.vsStatsEl) {
-      const renderStat = (label: string, v1: number, v2: number, max: number) => `
+      const renderStat = (label: string, v1: number, v2: number | null, max: number) => `
         <div class="vs-stat-row">
           <div class="vs-stat-bar left"><span style="width:${Math.round((v1 / max) * 100)}%;background:${p1.color}"></span></div>
           <span class="vs-stat-label">${label}</span>
-          <div class="vs-stat-bar right"><span style="width:${Math.round((v2 / max) * 100)}%;background:${cpu.color}"></span></div>
+          <div class="vs-stat-bar right"><span style="width:${v2 === null ? 50 : Math.round((v2 / max) * 100)}%;background:${v2 === null ? '#facc15' : cpu.color}"></span></div>
         </div>
       `;
       this.vsStatsEl.innerHTML =
-        renderStat('HP', p1.hp, cpu.hp, 340) +
-        renderStat('SPD', p1.speed, cpu.speed, 250) +
-        renderStat('PWR', p1.power, cpu.power, 120);
+        renderStat('HP', p1.hp, isRandomCpu ? null : cpu.hp, 340) +
+        renderStat('SPD', p1.speed, isRandomCpu ? null : cpu.speed, 250) +
+        renderStat('PWR', p1.power, isRandomCpu ? null : cpu.power, 120);
     }
 
     if (this.vsMovesEl) {
       this.vsMovesEl.innerHTML = p1.skills
         .map(
           (sk) => `
-          <div class="vs-move-chip">
+          <div class="vs-move-chip" title="${sk.desc}">
             <span class="vs-move-icon">${sk.icon}</span>
             <span class="vs-move-name">${sk.name}</span>
             <span class="vs-move-key">${sk.key}</span>
@@ -354,34 +409,51 @@ export class UIManager {
     const ctx = this.vsCtx;
     const w = this.vsCanvas.width;
     const h = this.vsCanvas.height;
+    const isRandomCpu = this.selectedBotId === 'random';
 
     this.vsP1Animator.update(dt);
-    this.vsCpuAnimator.update(dt);
+    if (!isRandomCpu) {
+      this.vsCpuAnimator.update(dt);
+    }
 
     ctx.clearRect(0, 0, w, h);
 
     // Dual colored spotlight pools under the two animated sprites
     const p1 = POKEMON_ROSTER[this.selectedPlayerId];
-    const cpuId: PokemonId = this.selectedBotId === 'random' ? 'blastoise' : this.selectedBotId;
+    const cpuId: PokemonId = isRandomCpu ? 'blastoise' : (this.selectedBotId as PokemonId);
     const cpu = POKEMON_ROSTER[cpuId];
+    const cpuColor = isRandomCpu ? '#facc15' : cpu.color;
 
+    const stageY = h * 0.72;
     const drawStagePad = (cx: number, cy: number, color: string) => {
       ctx.save();
-      const grad = ctx.createRadialGradient(cx, cy + 16, 4, cx, cy + 16, 56);
+      const grad = ctx.createRadialGradient(cx, cy + 12, 4, cx, cy + 12, 50);
       grad.addColorStop(0, `${color}55`);
       grad.addColorStop(1, 'rgba(0,0,0,0)');
       ctx.fillStyle = grad;
       ctx.beginPath();
-      ctx.ellipse(cx, cy + 16, 56, 20, 0, 0, Math.PI * 2);
+      ctx.ellipse(cx, cy + 12, 50, 17, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
     };
 
-    drawStagePad(w * 0.27, h * 0.58, p1.color);
-    drawStagePad(w * 0.73, h * 0.58, cpu.color);
+    drawStagePad(w * 0.27, stageY, p1.color);
+    drawStagePad(w * 0.73, stageY, cpuColor);
 
-    this.vsP1Animator.draw(ctx, w * 0.27, h * 0.58, { shadowRadius: 26, overrideScale: 2.8 });
-    this.vsCpuAnimator.draw(ctx, w * 0.73, h * 0.58, { shadowRadius: 26, overrideScale: 2.8 });
+    this.vsP1Animator.draw(ctx, w * 0.27, stageY, { shadowRadius: 24, overrideScale: 2.3 });
+    if (isRandomCpu) {
+      ctx.save();
+      ctx.font = "26px 'Press Start 2P', monospace";
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#facc15';
+      ctx.shadowColor = '#facc15';
+      ctx.shadowBlur = 14;
+      ctx.fillText('?', w * 0.73, h * 0.56);
+      ctx.restore();
+    } else {
+      this.vsCpuAnimator.draw(ctx, w * 0.73, stageY, { shadowRadius: 24, overrideScale: 2.3 });
+    }
   }
 
   public showSelectionScreen() {
@@ -390,7 +462,7 @@ export class UIManager {
     this.selectionScreen.style.display = 'flex';
   }
 
-  public setupFighterHUD(playerMeta: PokemonMeta, enemyMeta: PokemonMeta) {
+  public setupFighterHUD(playerMeta: PokemonMeta, enemyMeta: PokemonMeta, difficulty: Difficulty = 'easy') {
     this.playerCardName.textContent = playerMeta.name;
     this.playerCardName.style.color = playerMeta.color;
     this.playerPortrait.src = playerMeta.portrait;
@@ -421,19 +493,28 @@ export class UIManager {
     this.enemyHpDelayBar.style.width = '100%';
     this.enemyHpBar.style.backgroundColor = '#22c55e';
     this.enemyHpText.textContent = `${enemyMeta.hp} / ${enemyMeta.hp}`;
+    this.enemyStaminaBar.style.width = '100%';
+
+    if (this.diffBadge) {
+      this.diffBadge.textContent = `CPU: ${difficulty.toUpperCase()}`;
+      this.diffBadge.className = difficulty;
+    }
 
     this.lastPlayerHitSeen = 0;
     this.lastEnemyHitSeen = 0;
+    this.prevCooldowns = [0, 0, 0, 0];
 
     for (let i = 0; i < 4; i++) {
       const sk = playerMeta.skills[i];
       if (sk) {
+        this.slotCosts[i].textContent = sk.cost > 0 ? `${sk.cost} ST` : 'FREE';
         this.slotIcons[i].textContent = sk.icon;
         this.slotNames[i].textContent = sk.name;
         this.slotKeys[i].textContent = sk.key;
         this.slotOverlays[i].style.height = '0%';
         this.slotOverlays[i].textContent = '';
         this.slotEls[i].classList.add('ready');
+        this.slotEls[i].classList.remove('low-stamina', 'skill-cast');
       }
     }
   }
@@ -464,16 +545,35 @@ export class UIManager {
     }, 2000);
   }
 
-  public showGameOver(won: boolean, playerDamageDealt: number) {
+  public showGameOver(won: boolean, stats: MatchStats) {
     if (this.gameState === 'finished') return;
     this.gameState = 'finished';
+
+    this.winStreak = won ? this.winStreak + 1 : 0;
 
     this.bannerOverlay.style.display = 'flex';
     this.bannerTitle.textContent = won ? 'VICTORY!' : 'DEFEATED!';
     this.bannerTitle.className = won ? 'banner-text victory' : 'banner-text defeat';
     this.bannerSubtitle.innerHTML = `
-      Match Time: ${this.formatTime(this.matchTime)}<br/>
-      Total Damage Dealt: <span style="color:#ffcc00">${playerDamageDealt}</span>
+      <div style="margin-bottom: 6px;">Match Time: <strong style="color:#f8fafc">${this.formatTime(this.matchTime)}</strong>${this.winStreak > 1 ? ` · <span style="color:#4ade80">🔥 ${this.winStreak} WIN STREAK</span>` : ''}</div>
+      <div class="match-stats-grid">
+        <div class="match-stat-item">
+          <span class="match-stat-label">DAMAGE DEALT</span>
+          <span class="match-stat-val" style="color:#facc15">${stats.damageDealt}</span>
+        </div>
+        <div class="match-stat-item">
+          <span class="match-stat-label">HITS LANDED</span>
+          <span class="match-stat-val" style="color:#38bdf8">${stats.hitsLanded}</span>
+        </div>
+        <div class="match-stat-item">
+          <span class="match-stat-label">SUPER EFFECTIVE</span>
+          <span class="match-stat-val" style="color:#fb7185">${stats.superEffectiveHits}</span>
+        </div>
+        <div class="match-stat-item">
+          <span class="match-stat-label">DODGES</span>
+          <span class="match-stat-val" style="color:#4ade80">${stats.dodges}</span>
+        </div>
+      </div>
     `;
     this.rematchBtn.style.display = 'inline-block';
     this.changeFightersBtn.style.display = 'inline-block';
@@ -489,11 +589,17 @@ export class UIManager {
     box.classList.add('portrait-hit');
   }
 
+  private triggerSkillCast(slot: HTMLElement) {
+    slot.classList.remove('skill-cast');
+    void slot.offsetWidth;
+    slot.classList.add('skill-cast');
+  }
+
   public update(
     dt: number,
     player: Pokemon,
     enemy: Pokemon,
-    totalPlayerDamageDealt: number,
+    matchStats: MatchStats,
     playerMeta: PokemonMeta
   ) {
     if (this.gameState === 'menu') {
@@ -506,9 +612,9 @@ export class UIManager {
       this.timerText.textContent = this.formatTime(this.matchTime);
 
       if (enemy.isFainted) {
-        this.showGameOver(true, totalPlayerDamageDealt);
+        this.showGameOver(true, matchStats);
       } else if (player.isFainted) {
-        this.showGameOver(false, totalPlayerDamageDealt);
+        this.showGameOver(false, matchStats);
       }
     }
 
@@ -547,11 +653,13 @@ export class UIManager {
       this.playerPortrait.src = playerMeta.portrait;
     }
 
-    // Enemy HP
+    // Enemy HP & Stamina
     const enemyHpPercent = Math.max(0, (enemy.stats.hp / enemy.stats.maxHp) * 100);
     this.enemyHpBar.style.width = `${enemyHpPercent}%`;
     this.enemyHpDelayBar.style.width = `${enemyHpPercent}%`;
     this.enemyHpText.textContent = `${Math.ceil(enemy.stats.hp)} / ${enemy.stats.maxHp}`;
+    const enemyStaminaPercent = Math.max(0, (enemy.stats.stamina / enemy.stats.maxStamina) * 100);
+    this.enemyStaminaBar.style.width = `${enemyStaminaPercent}%`;
 
     if (enemyHpPercent > 50) {
       this.enemyHpBar.style.backgroundColor = '#22c55e';
@@ -561,7 +669,7 @@ export class UIManager {
       this.enemyHpBar.style.backgroundColor = '#ef4444';
     }
 
-    // Update Skill Cooldown overlays & ready glow
+    // Update Skill Cooldown overlays, stamina lock & cast pulse
     const skills = player.getSkills();
     const skillList = Object.values(skills);
     for (let i = 0; i < 4; i++) {
@@ -569,16 +677,22 @@ export class UIManager {
       const overlay = this.slotOverlays[i];
       const slot = this.slotEls[i];
       if (sk && overlay && slot) {
+        if (sk.currentCooldown > this.prevCooldowns[i] + 0.05) {
+          this.triggerSkillCast(slot);
+        }
+        this.prevCooldowns[i] = sk.currentCooldown;
+
         const hasStamina = player.stats.stamina >= sk.staminaCost;
         if (sk.currentCooldown > 0) {
           const ratio = sk.currentCooldown / sk.cooldown;
           overlay.style.height = `${ratio * 100}%`;
           overlay.textContent = sk.currentCooldown > 0.4 ? sk.currentCooldown.toFixed(1) : '';
-          slot.classList.remove('ready');
+          slot.classList.remove('ready', 'low-stamina');
         } else {
           overlay.style.height = '0%';
           overlay.textContent = '';
           slot.classList.toggle('ready', hasStamina);
+          slot.classList.toggle('low-stamina', !hasStamina);
         }
       }
     }

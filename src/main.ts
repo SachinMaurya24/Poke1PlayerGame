@@ -4,8 +4,9 @@ import { Pokemon } from './entities/pokemon';
 import { createPokemon } from './entities/factory';
 import { combat, mapExplosionElement } from './combat';
 import { particles } from './particles';
+import { sound } from './audio';
 import { ui, PokemonId, POKEMON_ROSTER } from './ui';
-import { Difficulty, Direction } from './types';
+import { Difficulty, Direction, MatchStats } from './types';
 
 class GameApp {
   private canvas!: HTMLCanvasElement;
@@ -34,11 +35,17 @@ class GameApp {
   private camY: number = 0;
   private camZoom: number = 0.75;
 
-  // Screen shake
+  // Screen shake & hitstop
   private screenShakeAmount: number = 0;
+  private hitstopTimer: number = 0;
 
-  // Damage statistics
-  private totalPlayerDamage: number = 0;
+  // Match statistics
+  private matchStats: MatchStats = {
+    damageDealt: 0,
+    hitsLanded: 0,
+    superEffectiveHits: 0,
+    dodges: 0,
+  };
 
   private lastTime: number = 0;
 
@@ -91,7 +98,13 @@ class GameApp {
     combat.telegraphs = [];
     particles.clear();
     this.bufferedAction = null;
-    this.totalPlayerDamage = 0;
+    this.hitstopTimer = 0;
+    this.matchStats = {
+      damageDealt: 0,
+      hitsLanded: 0,
+      superEffectiveHits: 0,
+      dodges: 0,
+    };
     this.camX = 0;
     this.camY = 0;
     this.camZoom = 0.75;
@@ -102,7 +115,7 @@ class GameApp {
     arena.playerLabel = playerMeta.name;
     arena.enemyLabel = enemyMeta.name;
 
-    ui.setupFighterHUD(playerMeta, enemyMeta);
+    ui.setupFighterHUD(playerMeta, enemyMeta, difficulty);
     ui.showIntro(playerMeta.name, enemyMeta.name);
   }
 
@@ -289,6 +302,55 @@ class GameApp {
   }
 
   private checkCombatCollisions() {
+    // 0. Opposing Projectiles Clash
+    for (let i = combat.projectiles.length - 1; i >= 0; i--) {
+      const p1 = combat.projectiles[i];
+      if (!p1 || p1.hasHitTarget) continue;
+
+      for (let j = i - 1; j >= 0; j--) {
+        const p2 = combat.projectiles[j];
+        if (!p2 || p2.hasHitTarget || p1.owner === p2.owner) continue;
+
+        const dist = Math.hypot(p1.x - p2.x, p1.y - p2.y);
+        if (dist < p1.radius + p2.radius) {
+          const mx = (p1.x + p2.x) * 0.5;
+          const my = (p1.y + p2.y) * 0.5;
+          const p1Heavy = !p1.isBasic;
+          const p2Heavy = !p2.isBasic;
+
+          if (p1Heavy && !p2Heavy) {
+            particles.emitExplosion(p2.x, p2.y, mapExplosionElement(p2.element));
+            combat.projectiles.splice(j, 1);
+            i--;
+            sound.playHit(false);
+          } else if (p2Heavy && !p1Heavy) {
+            particles.emitExplosion(p1.x, p1.y, mapExplosionElement(p1.element));
+            combat.projectiles.splice(i, 1);
+            sound.playHit(false);
+            break;
+          } else {
+            // Equal tier clash: both detonate at midpoint
+            if (p1.isFireBlast && !p1.hasExploded) combat.explodeFireBlast(p1);
+            else particles.emitExplosion(mx, my, mapExplosionElement(p1.element));
+
+            if (p2.isFireBlast && !p2.hasExploded) combat.explodeFireBlast(p2);
+            else particles.emitExplosion(mx, my, mapExplosionElement(p2.element));
+
+            combat.spawnDamageNumber(mx, my - 14, 'CLASH!', '#fde047', p1Heavy ? 1.1 : 0.85);
+            arena.triggerCenterPulse('#fde047', p1Heavy ? 1.1 : 0.6);
+            this.screenShakeAmount = Math.max(this.screenShakeAmount, p1Heavy ? 7 : 3.5);
+            if (p1Heavy) this.hitstopTimer = Math.max(this.hitstopTimer, 0.045);
+            sound.playHit(p1Heavy);
+
+            combat.projectiles.splice(i, 1);
+            combat.projectiles.splice(j, 1);
+            i--;
+            break;
+          }
+        }
+      }
+    }
+
     // 1. Projectiles vs Entities
     for (let i = combat.projectiles.length - 1; i >= 0; i--) {
       const p = combat.projectiles[i];
@@ -300,12 +362,16 @@ class GameApp {
           p.hasHitTarget = true;
           const kx = p.vx * 0.25;
           const ky = p.vy * 0.25;
-          const preHp = this.enemy.stats.hp;
-          this.enemy.takeDamage(p.damage, p.element, kx, ky, p.isBasic ? 0.05 : 0.28);
-          this.totalPlayerDamage += Math.max(0, preHp - this.enemy.stats.hp);
+          const hit = this.enemy.takeDamage(p.damage, p.element, kx, ky, p.isBasic ? 0.05 : 0.28);
+          if (hit.dealt > 0) {
+            this.matchStats.damageDealt += hit.dealt;
+            this.matchStats.hitsLanded += 1;
+            if (hit.mult >= 1.35) this.matchStats.superEffectiveHits += 1;
+          }
 
           if (!p.isBasic) {
             this.screenShakeAmount = Math.max(this.screenShakeAmount, p.scale ? p.scale * 4.5 : 5);
+            if (hit.dealt > 0) this.hitstopTimer = Math.max(this.hitstopTimer, 0.045);
             arena.triggerCenterPulse(this.player.getElementAccentColor(), 0.9);
           }
 
@@ -327,11 +393,15 @@ class GameApp {
           p.hasHitTarget = true;
           const kx = p.vx * 0.35;
           const ky = p.vy * 0.35;
-          this.player.takeDamage(p.damage, p.element, kx, ky, p.isBasic ? 0.05 : 0.28);
+          const hit = this.player.takeDamage(p.damage, p.element, kx, ky, p.isBasic ? 0.05 : 0.28);
+          if (hit.dodged) {
+            this.matchStats.dodges += 1;
+          }
 
           particles.emitExplosion(p.x, p.y, mapExplosionElement(p.element));
           this.screenShakeAmount = Math.max(this.screenShakeAmount, p.scale ? p.scale * 5.5 : 4);
           if (!p.isBasic) {
+            if (hit.dealt > 0) this.hitstopTimer = Math.max(this.hitstopTimer, 0.045);
             arena.triggerCenterPulse(this.enemy.getElementAccentColor(), 0.85);
           }
 
@@ -355,11 +425,16 @@ class GameApp {
           const kx = Math.cos(angle) * 360;
           const ky = Math.sin(angle) * 360;
 
-          const preHp = this.enemy.stats.hp;
-          this.enemy.takeDamage(m.damage, m.element, kx, ky);
-          this.totalPlayerDamage += Math.max(0, preHp - this.enemy.stats.hp);
+          const hit = this.enemy.takeDamage(m.damage, m.element, kx, ky);
+          if (hit.dealt > 0) {
+            this.matchStats.damageDealt += hit.dealt;
+            this.matchStats.hitsLanded += 1;
+            if (hit.mult >= 1.35) this.matchStats.superEffectiveHits += 1;
+            this.hitstopTimer = Math.max(this.hitstopTimer, 0.05);
+            particles.emitExplosion(this.enemy.x, this.enemy.y, mapExplosionElement(m.element));
+          }
 
-          this.screenShakeAmount = Math.max(this.screenShakeAmount, 7);
+          this.screenShakeAmount = Math.max(this.screenShakeAmount, 7.5);
           arena.triggerCenterPulse(this.player.getElementAccentColor(), 1.0);
         }
       } else if (m.owner === 'enemy' && this.player && !this.player.isFainted) {
@@ -370,7 +445,13 @@ class GameApp {
           const kx = Math.cos(angle) * 320;
           const ky = Math.sin(angle) * 320;
 
-          this.player.takeDamage(m.damage, m.element, kx, ky);
+          const hit = this.player.takeDamage(m.damage, m.element, kx, ky);
+          if (hit.dodged) {
+            this.matchStats.dodges += 1;
+          } else if (hit.dealt > 0) {
+            this.hitstopTimer = Math.max(this.hitstopTimer, 0.045);
+            particles.emitExplosion(this.player.x, this.player.y, mapExplosionElement(m.element));
+          }
           this.screenShakeAmount = Math.max(this.screenShakeAmount, 8.5);
           arena.triggerCenterPulse(this.enemy.getElementAccentColor(), 1.0);
         }
@@ -382,6 +463,16 @@ class GameApp {
     const rawDt = (timestamp - this.lastTime) / 1000;
     this.lastTime = timestamp;
     const dt = Math.min(rawDt, 0.1);
+
+    if (this.hitstopTimer > 0) {
+      this.hitstopTimer = Math.max(0, this.hitstopTimer - dt);
+      if (this.screenShakeAmount > 0) {
+        this.screenShakeAmount = Math.max(0, this.screenShakeAmount - dt * 16);
+      }
+      this.render();
+      requestAnimationFrame((t) => this.loop(t));
+      return;
+    }
 
     arena.update(dt);
 
@@ -422,7 +513,7 @@ class GameApp {
 
     if (this.player && this.enemy) {
       const playerMeta = POKEMON_ROSTER[this.currentPlayerId];
-      ui.update(dt, this.player, this.enemy, this.totalPlayerDamage, playerMeta);
+      ui.update(dt, this.player, this.enemy, this.matchStats, playerMeta);
     }
 
     if (this.screenShakeAmount > 0) {
@@ -491,6 +582,7 @@ class GameApp {
 
   private drawReticle(ctx: CanvasRenderingContext2D) {
     ctx.save();
+    const accent = this.player ? this.player.getElementAccentColor() : '#38bdf8';
 
     if (ui.gameState === 'fighting' && this.player && !this.player.isFainted) {
       const dx = this.mouseX - this.player.x;
@@ -499,7 +591,7 @@ class GameApp {
       if (dist > 14) {
         const angle = Math.atan2(dy, dx);
         ctx.save();
-        ctx.strokeStyle = 'rgba(56, 189, 248, 0.22)';
+        ctx.strokeStyle = `${accent}38`;
         ctx.lineWidth = 2;
         ctx.setLineDash([6, 7]);
         ctx.beginPath();
@@ -509,7 +601,7 @@ class GameApp {
 
         if (dist < 125) {
           ctx.setLineDash([]);
-          ctx.strokeStyle = 'rgba(250, 204, 21, 0.5)';
+          ctx.strokeStyle = 'rgba(250, 204, 21, 0.52)';
           ctx.lineWidth = 2.5;
           ctx.beginPath();
           ctx.arc(this.player.x, this.player.y, 58, angle - 0.55, angle + 0.55);
@@ -519,14 +611,40 @@ class GameApp {
       }
     }
 
-    ctx.strokeStyle = '#38bdf8';
+    ctx.strokeStyle = accent;
     ctx.lineWidth = 2;
-    ctx.shadowColor = '#38bdf8';
+    ctx.shadowColor = accent;
     ctx.shadowBlur = 8;
 
     ctx.beginPath();
     ctx.arc(this.mouseX, this.mouseY, 12, 0, Math.PI * 2);
     ctx.stroke();
+
+    // Skill 1 (left arc) and Skill 2 (right arc) readiness gauges around the reticle
+    if (this.player) {
+      const skillList = Object.values(this.player.getSkills());
+      const sk1 = skillList[1];
+      const sk2 = skillList[2];
+      ctx.save();
+      ctx.shadowBlur = 0;
+      ctx.lineWidth = 2.5;
+      ctx.lineCap = 'round';
+      if (sk1) {
+        const ready1 = sk1.currentCooldown <= 0 ? 1 : Math.max(0, 1 - sk1.currentCooldown / sk1.cooldown);
+        ctx.strokeStyle = sk1.currentCooldown <= 0 && this.player.stats.stamina >= sk1.staminaCost ? '#facc15' : 'rgba(148, 163, 184, 0.4)';
+        ctx.beginPath();
+        ctx.arc(this.mouseX, this.mouseY, 17, Math.PI * 0.65, Math.PI * 0.65 + Math.PI * 0.7 * ready1);
+        ctx.stroke();
+      }
+      if (sk2) {
+        const ready2 = sk2.currentCooldown <= 0 ? 1 : Math.max(0, 1 - sk2.currentCooldown / sk2.cooldown);
+        ctx.strokeStyle = sk2.currentCooldown <= 0 && this.player.stats.stamina >= sk2.staminaCost ? '#f43f5e' : 'rgba(148, 163, 184, 0.4)';
+        ctx.beginPath();
+        ctx.arc(this.mouseX, this.mouseY, 17, -Math.PI * 0.35, -Math.PI * 0.35 + Math.PI * 0.7 * ready2);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
 
     ctx.beginPath();
     ctx.moveTo(this.mouseX - 18, this.mouseY);

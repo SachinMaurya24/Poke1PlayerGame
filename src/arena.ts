@@ -68,14 +68,28 @@ export class StadiumArena {
     ctx.fillStyle = bgGrad;
     ctx.fillRect(-1000, -1000, 2000, 2000);
 
-    // Subtle grandstand seating tiers & twinkling crowd camera flashes
+    // Subtle grandstand seating tiers & animated spectator silhouettes
     for (let tier = 0; tier < 3; tier++) {
       const tierR = this.radius + 64 + tier * 36;
       ctx.beginPath();
       ctx.arc(0, 0, tierR, 0, Math.PI * 2);
-      ctx.strokeStyle = `rgba(30, 41, 59, ${0.55 - tier * 0.14})`;
+      ctx.strokeStyle = `rgba(30, 41, 59, ${0.58 - tier * 0.14})`;
       ctx.lineWidth = 22;
       ctx.stroke();
+
+      // Spectator silhouettes bobbing subtly in the stands
+      const count = 42 + tier * 10;
+      for (let s = 0; s < count; s++) {
+        const angle = (s * Math.PI * 2) / count + tier * 0.15;
+        const bob = Math.sin(this.time * 3.2 + s * 1.9 + tier) * 1.8;
+        const sr = tierR - 2 + bob;
+        const sx = Math.cos(angle) * sr;
+        const sy = Math.sin(angle) * sr;
+        ctx.fillStyle = s % 5 === 0 ? 'rgba(56, 189, 248, 0.22)' : s % 7 === 0 ? 'rgba(244, 63, 94, 0.2)' : 'rgba(148, 163, 184, 0.14)';
+        ctx.beginPath();
+        ctx.arc(sx, sy, 3.2 - tier * 0.35, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
 
     // Subtle crowd camera flashes around outer ring
@@ -255,13 +269,13 @@ export class StadiumArena {
     ctx.fillStyle = `rgba(248, 250, 252, ${idleGlow})`;
     ctx.fill();
 
-    // Subtle side trainer labels inside the boxes
-    ctx.font = '800 12px monospace';
+    // Subtle side trainer labels tucked cleanly below the battle boxes
+    ctx.font = '800 11px monospace';
     ctx.textAlign = 'center';
-    ctx.fillStyle = 'rgba(248, 113, 113, 0.45)';
+    ctx.fillStyle = 'rgba(248, 113, 113, 0.38)';
     ctx.fillText(`1P · ${this.playerLabel}`, -247, 108);
 
-    ctx.fillStyle = 'rgba(96, 165, 250, 0.45)';
+    ctx.fillStyle = 'rgba(96, 165, 250, 0.38)';
     ctx.fillText(`CPU · ${this.enemyLabel}`, 247, 108);
 
     ctx.restore(); // End turf clip

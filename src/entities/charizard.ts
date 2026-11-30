@@ -78,6 +78,7 @@ export class Charizard extends Pokemon {
         attackPower: 84,
         defense: 78,
         element: 'fire',
+        secondaryElement: 'flying',
       },
       x,
       y

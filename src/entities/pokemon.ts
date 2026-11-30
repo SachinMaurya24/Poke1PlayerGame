@@ -48,6 +48,7 @@ export class Pokemon {
   protected pendingUltTimer: number = 0;
   protected pendingUltAim: { x: number; y: number } | null = null;
   private lowStaminaToastTimer: number = 0;
+  private dodgedToastTimer: number = 0;
 
   constructor(stats: PokemonStats, x: number, y: number) {
     this.stats = { ...stats };
@@ -74,6 +75,10 @@ export class Pokemon {
 
     if (this.lowStaminaToastTimer > 0) {
       this.lowStaminaToastTimer -= dt;
+    }
+
+    if (this.dodgedToastTimer > 0) {
+      this.dodgedToastTimer -= dt;
     }
 
     if (this.invincibilityTimer > 0) {
@@ -166,16 +171,25 @@ export class Pokemon {
     knockbackX: number = 0,
     knockbackY: number = 0,
     iframeDuration: number = 0.28
-  ) {
+  ): { dealt: number; mult: number; dodged: boolean } {
     if (this.isInvincible || this.isFainted) {
-      combat.spawnDamageNumber(this.x, this.y - 34, 'DODGED!', '#7dd3fc', 0.85);
-      return;
+      if (!this.isFainted && this.dodgedToastTimer <= 0) {
+        this.dodgedToastTimer = 0.25;
+        combat.spawnDamageNumber(this.x, this.y - 34, 'DODGED!', '#7dd3fc', 0.85);
+      }
+      return { dealt: 0, mult: 1, dodged: !this.isFainted };
     }
 
-    const { mult, text } = combat.calculateTypeMultiplier(element, this.stats.element);
+    const { mult, text } = combat.calculateTypeMultiplier(
+      element,
+      this.stats.element,
+      this.stats.secondaryElement
+    );
     const finalDamage = Math.max(1, Math.round(amount * mult));
+    const prevHp = this.stats.hp;
 
     this.stats.hp = Math.max(0, this.stats.hp - finalDamage);
+    const dealt = Math.max(0, prevHp - this.stats.hp);
     this.lastHitTimestamp = performance.now();
 
     let damageColor = '#ffffff';
@@ -216,6 +230,8 @@ export class Pokemon {
     } else {
       this.setAction('hurt', true);
     }
+
+    return { dealt, mult, dodged: false };
   }
 
   public faint() {
@@ -238,11 +254,16 @@ export class Pokemon {
 
   public dash(dx: number, dy: number, speed: number = 420, duration: number = 0.22) {
     if (this.isFainted || this.isDashing) return false;
+    const dashSkill = this.getSkills().dash;
+    if (dashSkill && dashSkill.currentCooldown > 0) return false;
     if (this.stats.stamina < 25) {
       if (this.isPlayer) this.notifyLowStamina();
       return false;
     }
 
+    if (dashSkill) {
+      dashSkill.currentCooldown = dashSkill.cooldown;
+    }
     this.stats.stamina -= 25;
     this.isDashing = true;
     this.dashTimer = duration;

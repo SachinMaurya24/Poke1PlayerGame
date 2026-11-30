@@ -21,8 +21,24 @@ export interface AnimMeta {
   returnFrame?: number | null;
 }
 
-export type PokemonElement = 'fire' | 'water' | 'grass' | 'fighting' | 'steel' | 'dragon' | 'normal';
+export type PokemonElement =
+  | 'fire'
+  | 'water'
+  | 'grass'
+  | 'fighting'
+  | 'steel'
+  | 'dragon'
+  | 'flying'
+  | 'poison'
+  | 'normal';
 export type Difficulty = 'easy' | 'normal' | 'hard';
+
+export interface MatchStats {
+  damageDealt: number;
+  hitsLanded: number;
+  superEffectiveHits: number;
+  dodges: number;
+}
 
 export interface PokemonStats {
   maxHp: number;
