@@ -188,20 +188,53 @@ class FeedbackManager {
       }
     });
 
-    document.getElementById('fb-dev-unlock-btn')?.addEventListener('click', () => {
+    const handleUnlock = async () => {
       const secret = this.devSecretInput.value.trim();
       if (!secret) {
         this.devAuthStatus.textContent = 'Enter passcode first';
         this.devAuthStatus.style.color = '#f87171';
         return;
       }
-      this.adminSecret = secret;
-      this.devModeUnlocked = true;
-      sessionStorage.setItem(ADMIN_SECRET_KEY, secret);
-      this.devAuthBar.classList.remove('visible');
-      this.devAuthStatus.textContent = '';
-      this.syncDevButtonState();
-      this.renderList();
+
+      this.devAuthStatus.textContent = 'Verifying...';
+      this.devAuthStatus.style.color = '#94a3b8';
+
+      try {
+        const res = await fetch('/api/feedback', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'verifyAdmin', adminSecret: secret }),
+        });
+
+        if (!res.ok) {
+          this.devAuthStatus.textContent = 'Invalid developer passcode';
+          this.devAuthStatus.style.color = '#f87171';
+          return;
+        }
+
+        this.adminSecret = secret;
+        this.devModeUnlocked = true;
+        sessionStorage.setItem(ADMIN_SECRET_KEY, secret);
+        this.devSecretInput.value = '';
+        this.devAuthBar.classList.remove('visible');
+        this.devAuthStatus.textContent = '';
+        this.syncDevButtonState();
+        this.renderList();
+      } catch {
+        this.devAuthStatus.textContent = 'Unable to verify passcode';
+        this.devAuthStatus.style.color = '#f87171';
+      }
+    };
+
+    document.getElementById('fb-dev-unlock-btn')?.addEventListener('click', () => {
+      void handleUnlock();
+    });
+
+    this.devSecretInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        void handleUnlock();
+      }
     });
 
     this.formEl.addEventListener('submit', (e) => {

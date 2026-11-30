@@ -53,7 +53,7 @@ async function readJsonBody<T = Record<string, unknown>>(req: ApiRequest): Promi
 }
 
 function isAuthorizedAdmin(secret: unknown): boolean {
-  const expected = process.env.ADMIN_SECRET || 'pokemon-dev';
+  const expected = process.env.ADMIN_SECRET || 'Puji';
   return typeof secret === 'string' && secret.trim() === expected;
 }
 
@@ -101,6 +101,8 @@ export async function handleFeedback(req: ApiRequest, res: ApiResponse): Promise
 
     if (req.method === 'POST') {
       const body = await readJsonBody<{
+        action?: string;
+        adminSecret?: string;
         type?: FeedbackType;
         title?: string;
         description?: string;
@@ -108,6 +110,15 @@ export async function handleFeedback(req: ApiRequest, res: ApiResponse): Promise
         playerId?: string;
         pokemonContext?: string;
       }>(req);
+
+      if (body.action === 'verifyAdmin') {
+        if (!isAuthorizedAdmin(body.adminSecret)) {
+          sendJson(res, 401, { error: 'Invalid developer passcode' });
+          return;
+        }
+        sendJson(res, 200, { ok: true });
+        return;
+      }
 
       const title = typeof body.title === 'string' ? body.title.trim() : '';
       const description = typeof body.description === 'string' ? body.description.trim() : '';
