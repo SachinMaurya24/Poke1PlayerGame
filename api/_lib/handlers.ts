@@ -9,12 +9,10 @@ import {
   recordPlayerVisit,
   toggleUpvote,
   updateFeedbackFix,
-} from './store';
+} from './store.js';
 
 export type ApiRequest = IncomingMessage & { body?: unknown };
 export type ApiResponse = ServerResponse;
-
-const ADMIN_SECRET = process.env.ADMIN_SECRET || 'pokemon-dev';
 
 function sendJson(res: ApiResponse, statusCode: number, payload: unknown): void {
   res.statusCode = statusCode;
@@ -24,6 +22,10 @@ function sendJson(res: ApiResponse, statusCode: number, payload: unknown): void 
 }
 
 async function readJsonBody<T = Record<string, unknown>>(req: ApiRequest): Promise<T> {
+  if (Buffer.isBuffer(req.body)) {
+    const raw = req.body.toString('utf-8').trim();
+    return (raw ? JSON.parse(raw) : {}) as T;
+  }
   if (req.body && typeof req.body === 'object') {
     return req.body as T;
   }
@@ -51,7 +53,8 @@ async function readJsonBody<T = Record<string, unknown>>(req: ApiRequest): Promi
 }
 
 function isAuthorizedAdmin(secret: unknown): boolean {
-  return typeof secret === 'string' && secret.trim() === ADMIN_SECRET;
+  const expected = process.env.ADMIN_SECRET || 'pokemon-dev';
+  return typeof secret === 'string' && secret.trim() === expected;
 }
 
 export async function handleStats(req: ApiRequest, res: ApiResponse): Promise<void> {
