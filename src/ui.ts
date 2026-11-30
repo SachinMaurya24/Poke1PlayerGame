@@ -1,3 +1,5 @@
+import './styles.css';
+import { mountCleanGameUI } from './ui-layout';
 import { Pokemon } from './entities/pokemon';
 import { SpriteAnimator, spriteManager } from './sprite';
 import { sound } from './audio';
@@ -131,12 +133,27 @@ export const POKEMON_ROSTER: Record<PokemonId, PokemonMeta> = {
 
 export class UIManager {
   private selectionScreen!: HTMLElement;
+  private screenTitle!: HTMLElement;
+  private screenP1!: HTMLElement;
+  private screenCpu!: HTMLElement;
+  public menuStep: 'title' | 'p1' | 'cpu' = 'title';
   public selectedPlayerId: PokemonId = 'charizard';
   public selectedBotId: PokemonId | 'random' = 'blastoise';
   public selectedDifficulty: Difficulty = 'easy';
   public onStartBattleCallback?: (playerId: PokemonId, botId: PokemonId, difficulty: Difficulty) => void;
 
-  // VS Preview elements
+  // Step 1 (Fighter Detail) Preview elements
+  private p1Canvas: HTMLCanvasElement | null = null;
+  private p1Ctx: CanvasRenderingContext2D | null = null;
+  private p1DetailName!: HTMLElement;
+  private p1DetailTitle!: HTMLElement;
+  private p1DetailTypes!: HTMLElement;
+  private p1DetailStats!: HTMLElement;
+  private p1DetailMoves!: HTMLElement;
+  private p1FooterName!: HTMLElement;
+  private cpuFooterMatchup!: HTMLElement;
+
+  // Step 2 (VS Matchup) Preview elements
   private vsCanvas: HTMLCanvasElement | null = null;
   private vsCtx: CanvasRenderingContext2D | null = null;
   private vsP1Animator: SpriteAnimator = new SpriteAnimator('0006');
@@ -194,9 +211,24 @@ export class UIManager {
   public gameState: GameState = 'menu';
 
   public init() {
+    mountCleanGameUI();
     this.selectionScreen = document.getElementById('selection-screen')!;
+    this.screenTitle = document.getElementById('screen-title')!;
+    this.screenP1 = document.getElementById('screen-p1')!;
+    this.screenCpu = document.getElementById('screen-cpu')!;
 
-    // VS Preview elements
+    // Step 1 Fighter Detail elements
+    this.p1Canvas = document.getElementById('p1-preview-canvas') as HTMLCanvasElement | null;
+    this.p1Ctx = this.p1Canvas ? this.p1Canvas.getContext('2d') : null;
+    this.p1DetailName = document.getElementById('p1-detail-name')!;
+    this.p1DetailTitle = document.getElementById('p1-detail-title')!;
+    this.p1DetailTypes = document.getElementById('p1-detail-types')!;
+    this.p1DetailStats = document.getElementById('p1-detail-stats')!;
+    this.p1DetailMoves = document.getElementById('p1-detail-moves')!;
+    this.p1FooterName = document.getElementById('p1-footer-name')!;
+    this.cpuFooterMatchup = document.getElementById('cpu-footer-matchup')!;
+
+    // Step 2 VS Preview elements
     this.vsCanvas = document.getElementById('vs-preview-canvas') as HTMLCanvasElement | null;
     this.vsCtx = this.vsCanvas ? this.vsCanvas.getContext('2d') : null;
     this.vsP1Name = document.getElementById('vs-p1-name')!;
@@ -249,7 +281,7 @@ export class UIManager {
     // Sound toggle
     const toggleSound = () => {
       sound.enabled = !sound.enabled;
-      const label = sound.enabled ? '🔊 SOUND ON' : '🔇 MUTED';
+      const label = sound.enabled ? 'SOUND ON' : 'MUTED';
       document.querySelectorAll('.sound-toggle-btn, #sound-toggle-btn').forEach((btn) => {
         btn.textContent = label;
         btn.classList.toggle('muted', !sound.enabled);
@@ -271,15 +303,35 @@ export class UIManager {
     }
 
     this.changeFightersBtn.addEventListener('click', () => {
-      this.showSelectionScreen();
+      this.showSelectionScreen('p1');
     });
 
     this.setupSelectionUI();
     this.refreshVsPreview();
-    this.showSelectionScreen();
+    this.showSelectionScreen('title');
+  }
+
+  public setMenuStep(step: 'title' | 'p1' | 'cpu') {
+    this.menuStep = step;
+    if (this.screenTitle) this.screenTitle.classList.toggle('active', step === 'title');
+    if (this.screenP1) this.screenP1.classList.toggle('active', step === 'p1');
+    if (this.screenCpu) this.screenCpu.classList.toggle('active', step === 'cpu');
   }
 
   private setupSelectionUI() {
+    document.getElementById('play-battle-btn')?.addEventListener('click', () => {
+      this.setMenuStep('p1');
+    });
+    document.getElementById('p1-back-btn')?.addEventListener('click', () => {
+      this.setMenuStep('title');
+    });
+    document.getElementById('p1-next-btn')?.addEventListener('click', () => {
+      this.setMenuStep('cpu');
+    });
+    document.getElementById('cpu-back-btn')?.addEventListener('click', () => {
+      this.setMenuStep('p1');
+    });
+
     const playerPills = document.querySelectorAll('.roster-card.p1');
     playerPills.forEach((card) => {
       card.addEventListener('click', () => {
@@ -329,6 +381,10 @@ export class UIManager {
     }
   }
 
+  private formatTitleCase(name: string): string {
+    return name.charAt(0).toUpperCase() + name.slice(1).toLowerCase();
+  }
+
   private refreshVsPreview() {
     const p1 = POKEMON_ROSTER[this.selectedPlayerId];
     const isRandomCpu = this.selectedBotId === 'random';
@@ -343,33 +399,74 @@ export class UIManager {
     this.vsCpuAnimator.setAction('idle', true);
     this.vsCpuAnimator.setDirection(Direction.West);
 
+    // Step 1: Fighter Detail Panel
+    if (this.p1DetailName) this.p1DetailName.textContent = this.formatTitleCase(p1.name);
+    if (this.p1DetailTitle) this.p1DetailTitle.textContent = p1.title;
+    if (this.p1FooterName) this.p1FooterName.textContent = this.formatTitleCase(p1.name);
+    if (this.p1DetailTypes) {
+      let tags = `<span class="type-tag ${p1.typeClass1}">${p1.typeBadge1}</span>`;
+      if (p1.typeBadge2 && p1.typeClass2) {
+        tags += `<span class="type-tag ${p1.typeClass2}">${p1.typeBadge2}</span>`;
+      }
+      this.p1DetailTypes.innerHTML = tags;
+    }
+    if (this.p1DetailStats) {
+      const statRow = (label: string, val: number, max: number) => `
+        <div class="p1-stat-row">
+          <span class="p1-stat-name">${label}</span>
+          <div class="p1-stat-track"><div class="p1-stat-fill" style="width:${Math.round((val / max) * 100)}%"></div></div>
+          <span class="p1-stat-val">${val}</span>
+        </div>
+      `;
+      this.p1DetailStats.innerHTML =
+        statRow('HP', p1.hp, 340) +
+        statRow('SPEED', p1.speed, 250) +
+        statRow('POWER', p1.power, 120);
+    }
+    if (this.p1DetailMoves) {
+      this.p1DetailMoves.innerHTML = p1.skills
+        .map(
+          (sk) => `
+          <div class="p1-move-card">
+            <div class="p1-move-top">
+              <span class="p1-move-name">${sk.name}</span>
+              <span class="p1-move-key">${sk.key}</span>
+            </div>
+            <div class="p1-move-desc">${sk.desc}</div>
+          </div>`
+        )
+        .join('');
+    }
+
+    // Step 2: VS Preview
     if (this.vsP1Name) {
       this.vsP1Name.textContent = p1.name;
-      this.vsP1Name.style.color = p1.color;
     }
     if (this.vsCpuName) {
-      this.vsCpuName.textContent = isRandomCpu ? 'RANDOM [?]' : cpu.name;
-      this.vsCpuName.style.color = isRandomCpu ? '#facc15' : cpu.color;
+      this.vsCpuName.textContent = isRandomCpu ? 'RANDOM' : cpu.name;
+    }
+    if (this.cpuFooterMatchup) {
+      this.cpuFooterMatchup.textContent = `${this.formatTitleCase(p1.name)} vs ${isRandomCpu ? 'Random Opponent' : this.formatTitleCase(cpu.name)}`;
     }
 
     if (this.vsMatchupPill) {
       if (isRandomCpu) {
-        this.vsMatchupPill.textContent = '🎲 MYSTERY TYPE MATCHUP';
+        this.vsMatchupPill.textContent = 'MYSTERY TYPE MATCHUP';
         this.vsMatchupPill.className = 'vs-matchup-pill mystery';
       } else {
         const p1ToCpu = combat.calculateTypeMultiplier(p1.element, cpu.element, cpu.secondaryElement);
         const cpuToP1 = combat.calculateTypeMultiplier(cpu.element, p1.element, p1.secondaryElement);
         if (p1ToCpu.mult >= 1.35 && cpuToP1.mult < 1.35) {
-          this.vsMatchupPill.textContent = `⚡ ${p1.name} ADVANTAGE (${p1ToCpu.mult.toFixed(2)}×)`;
+          this.vsMatchupPill.textContent = `${p1.name} ADVANTAGE (${p1ToCpu.mult.toFixed(2)}×)`;
           this.vsMatchupPill.className = 'vs-matchup-pill advantage';
         } else if (cpuToP1.mult >= 1.35 && p1ToCpu.mult < 1.35) {
-          this.vsMatchupPill.textContent = `🛡️ ${cpu.name} ADVANTAGE (${cpuToP1.mult.toFixed(2)}×)`;
+          this.vsMatchupPill.textContent = `${cpu.name} ADVANTAGE (${cpuToP1.mult.toFixed(2)}×)`;
           this.vsMatchupPill.className = 'vs-matchup-pill disadvantage';
         } else if (p1ToCpu.mult >= 1.35 && cpuToP1.mult >= 1.35) {
-          this.vsMatchupPill.textContent = '💥 VOLATILE · BOTH SUPER EFFECTIVE';
+          this.vsMatchupPill.textContent = 'VOLATILE · BOTH SUPER EFFECTIVE';
           this.vsMatchupPill.className = 'vs-matchup-pill mystery';
         } else {
-          this.vsMatchupPill.textContent = '⚖️ EVEN TYPE MATCHUP';
+          this.vsMatchupPill.textContent = 'EVEN TYPE MATCHUP';
           this.vsMatchupPill.className = 'vs-matchup-pill';
         }
       }
@@ -378,9 +475,9 @@ export class UIManager {
     if (this.vsStatsEl) {
       const renderStat = (label: string, v1: number, v2: number | null, max: number) => `
         <div class="vs-stat-row">
-          <div class="vs-stat-bar left"><span style="width:${Math.round((v1 / max) * 100)}%;background:${p1.color}"></span></div>
+          <div class="vs-stat-bar left"><span style="width:${Math.round((v1 / max) * 100)}%;background:#e0a73b"></span></div>
           <span class="vs-stat-label">${label}</span>
-          <div class="vs-stat-bar right"><span style="width:${v2 === null ? 50 : Math.round((v2 / max) * 100)}%;background:${v2 === null ? '#facc15' : cpu.color}"></span></div>
+          <div class="vs-stat-bar right"><span style="width:${v2 === null ? 50 : Math.round((v2 / max) * 100)}%;background:${v2 === null ? '#666e7d' : '#cf3636'}"></span></div>
         </div>
       `;
       this.vsStatsEl.innerHTML =
@@ -390,81 +487,60 @@ export class UIManager {
     }
 
     if (this.vsMovesEl) {
-      this.vsMovesEl.innerHTML = p1.skills
-        .map(
-          (sk) => `
-          <div class="vs-move-chip" title="${sk.desc}">
-            <span class="vs-move-icon">${sk.icon}</span>
-            <span class="vs-move-name">${sk.name}</span>
-            <span class="vs-move-key">${sk.key}</span>
-          </div>`
-        )
-        .join('');
+      this.vsMovesEl.innerHTML = '';
     }
   }
 
-  private renderVsPreview(dt: number) {
-    if (!this.vsCtx || !this.vsCanvas || !spriteManager.isReady()) return;
+  private renderMenuPreviews(dt: number) {
+    if (!spriteManager.isReady()) return;
 
-    const ctx = this.vsCtx;
-    const w = this.vsCanvas.width;
-    const h = this.vsCanvas.height;
     const isRandomCpu = this.selectedBotId === 'random';
-
     this.vsP1Animator.update(dt);
     if (!isRandomCpu) {
       this.vsCpuAnimator.update(dt);
     }
 
-    ctx.clearRect(0, 0, w, h);
+    // Render Step 1 single fighter preview
+    if (this.menuStep === 'p1' && this.p1Ctx && this.p1Canvas) {
+      const ctx = this.p1Ctx;
+      const w = this.p1Canvas.width;
+      const h = this.p1Canvas.height;
+      ctx.clearRect(0, 0, w, h);
+      this.vsP1Animator.draw(ctx, w * 0.5, h * 0.72, { shadowRadius: 28, overrideScale: 2.8 });
+    }
 
-    // Dual colored spotlight pools under the two animated sprites
-    const p1 = POKEMON_ROSTER[this.selectedPlayerId];
-    const cpuId: PokemonId = isRandomCpu ? 'blastoise' : (this.selectedBotId as PokemonId);
-    const cpu = POKEMON_ROSTER[cpuId];
-    const cpuColor = isRandomCpu ? '#facc15' : cpu.color;
+    // Render Step 2 VS preview
+    if (this.menuStep === 'cpu' && this.vsCtx && this.vsCanvas) {
+      const ctx = this.vsCtx;
+      const w = this.vsCanvas.width;
+      const h = this.vsCanvas.height;
+      ctx.clearRect(0, 0, w, h);
 
-    const stageY = h * 0.72;
-    const drawStagePad = (cx: number, cy: number, color: string) => {
-      ctx.save();
-      const grad = ctx.createRadialGradient(cx, cy + 12, 4, cx, cy + 12, 50);
-      grad.addColorStop(0, `${color}55`);
-      grad.addColorStop(1, 'rgba(0,0,0,0)');
-      ctx.fillStyle = grad;
-      ctx.beginPath();
-      ctx.ellipse(cx, cy + 12, 50, 17, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
-    };
-
-    drawStagePad(w * 0.27, stageY, p1.color);
-    drawStagePad(w * 0.73, stageY, cpuColor);
-
-    this.vsP1Animator.draw(ctx, w * 0.27, stageY, { shadowRadius: 24, overrideScale: 2.3 });
-    if (isRandomCpu) {
-      ctx.save();
-      ctx.font = "26px 'Press Start 2P', monospace";
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillStyle = '#facc15';
-      ctx.shadowColor = '#facc15';
-      ctx.shadowBlur = 14;
-      ctx.fillText('?', w * 0.73, h * 0.56);
-      ctx.restore();
-    } else {
-      this.vsCpuAnimator.draw(ctx, w * 0.73, stageY, { shadowRadius: 24, overrideScale: 2.3 });
+      const stageY = h * 0.72;
+      this.vsP1Animator.draw(ctx, w * 0.27, stageY, { shadowRadius: 24, overrideScale: 2.3 });
+      if (isRandomCpu) {
+        ctx.save();
+        ctx.font = "700 32px 'Outfit', sans-serif";
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = '#e0a73b';
+        ctx.fillText('?', w * 0.73, h * 0.54);
+        ctx.restore();
+      } else {
+        this.vsCpuAnimator.draw(ctx, w * 0.73, stageY, { shadowRadius: 24, overrideScale: 2.3 });
+      }
     }
   }
 
-  public showSelectionScreen() {
+  public showSelectionScreen(step: 'title' | 'p1' | 'cpu' = 'p1') {
     this.gameState = 'menu';
     this.bannerOverlay.style.display = 'none';
     this.selectionScreen.style.display = 'flex';
+    this.setMenuStep(step);
   }
 
   public setupFighterHUD(playerMeta: PokemonMeta, enemyMeta: PokemonMeta, difficulty: Difficulty = 'easy') {
     this.playerCardName.textContent = playerMeta.name;
-    this.playerCardName.style.color = playerMeta.color;
     this.playerPortrait.src = playerMeta.portrait;
 
     let pTags = `<span class="type-tag ${playerMeta.typeClass1}">${playerMeta.typeBadge1}</span>`;
@@ -474,7 +550,6 @@ export class UIManager {
     this.playerTypeTags.innerHTML = pTags;
 
     this.enemyCardName.textContent = `${enemyMeta.name} [CPU]`;
-    this.enemyCardName.style.color = enemyMeta.color;
     this.enemyPortrait.src = enemyMeta.angryPortrait;
 
     let eTags = `<span class="type-tag ${enemyMeta.typeClass1}">${enemyMeta.typeBadge1}</span>`;
@@ -485,13 +560,13 @@ export class UIManager {
 
     this.playerHpBar.style.width = '100%';
     this.playerHpDelayBar.style.width = '100%';
-    this.playerHpBar.style.backgroundColor = '#22c55e';
+    this.playerHpBar.style.backgroundColor = '#3da368';
     this.playerHpText.textContent = `${playerMeta.hp} / ${playerMeta.hp}`;
     this.playerStaminaBar.style.width = '100%';
 
     this.enemyHpBar.style.width = '100%';
     this.enemyHpDelayBar.style.width = '100%';
-    this.enemyHpBar.style.backgroundColor = '#22c55e';
+    this.enemyHpBar.style.backgroundColor = '#3da368';
     this.enemyHpText.textContent = `${enemyMeta.hp} / ${enemyMeta.hp}`;
     this.enemyStaminaBar.style.width = '100%';
 
@@ -552,26 +627,26 @@ export class UIManager {
     this.winStreak = won ? this.winStreak + 1 : 0;
 
     this.bannerOverlay.style.display = 'flex';
-    this.bannerTitle.textContent = won ? 'VICTORY!' : 'DEFEATED!';
+    this.bannerTitle.textContent = won ? 'VICTORY' : 'DEFEAT';
     this.bannerTitle.className = won ? 'banner-text victory' : 'banner-text defeat';
     this.bannerSubtitle.innerHTML = `
-      <div style="margin-bottom: 6px;">Match Time: <strong style="color:#f8fafc">${this.formatTime(this.matchTime)}</strong>${this.winStreak > 1 ? ` · <span style="color:#4ade80">🔥 ${this.winStreak} WIN STREAK</span>` : ''}</div>
+      <div style="margin-bottom: 4px;">Match Time <strong style="color:#f3f2ee">${this.formatTime(this.matchTime)}</strong>${this.winStreak > 1 ? ` · <span style="color:#e0a73b">${this.winStreak} WIN STREAK</span>` : ''}</div>
       <div class="match-stats-grid">
         <div class="match-stat-item">
           <span class="match-stat-label">DAMAGE DEALT</span>
-          <span class="match-stat-val" style="color:#facc15">${stats.damageDealt}</span>
+          <span class="match-stat-val">${stats.damageDealt}</span>
         </div>
         <div class="match-stat-item">
           <span class="match-stat-label">HITS LANDED</span>
-          <span class="match-stat-val" style="color:#38bdf8">${stats.hitsLanded}</span>
+          <span class="match-stat-val">${stats.hitsLanded}</span>
         </div>
         <div class="match-stat-item">
           <span class="match-stat-label">SUPER EFFECTIVE</span>
-          <span class="match-stat-val" style="color:#fb7185">${stats.superEffectiveHits}</span>
+          <span class="match-stat-val" style="color:#e0a73b">${stats.superEffectiveHits}</span>
         </div>
         <div class="match-stat-item">
           <span class="match-stat-label">DODGES</span>
-          <span class="match-stat-val" style="color:#4ade80">${stats.dodges}</span>
+          <span class="match-stat-val" style="color:#8ee5b3">${stats.dodges}</span>
         </div>
       </div>
     `;
@@ -603,7 +678,7 @@ export class UIManager {
     playerMeta: PokemonMeta
   ) {
     if (this.gameState === 'menu') {
-      this.renderVsPreview(dt);
+      this.renderMenuPreviews(dt);
       return;
     }
 
@@ -635,11 +710,11 @@ export class UIManager {
     this.playerHpText.textContent = `${Math.ceil(player.stats.hp)} / ${player.stats.maxHp}`;
 
     if (playerHpPercent > 50) {
-      this.playerHpBar.style.backgroundColor = '#22c55e';
+      this.playerHpBar.style.backgroundColor = '#3da368';
     } else if (playerHpPercent > 20) {
-      this.playerHpBar.style.backgroundColor = '#eab308';
+      this.playerHpBar.style.backgroundColor = '#d99b26';
     } else {
-      this.playerHpBar.style.backgroundColor = '#ef4444';
+      this.playerHpBar.style.backgroundColor = '#cf3636';
     }
 
     // Player Stamina
@@ -662,11 +737,11 @@ export class UIManager {
     this.enemyStaminaBar.style.width = `${enemyStaminaPercent}%`;
 
     if (enemyHpPercent > 50) {
-      this.enemyHpBar.style.backgroundColor = '#22c55e';
+      this.enemyHpBar.style.backgroundColor = '#3da368';
     } else if (enemyHpPercent > 20) {
-      this.enemyHpBar.style.backgroundColor = '#eab308';
+      this.enemyHpBar.style.backgroundColor = '#d99b26';
     } else {
-      this.enemyHpBar.style.backgroundColor = '#ef4444';
+      this.enemyHpBar.style.backgroundColor = '#cf3636';
     }
 
     // Update Skill Cooldown overlays, stamina lock & cast pulse
