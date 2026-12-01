@@ -28,7 +28,7 @@ export class Charizard extends Pokemon {
       staminaCost: 18,
       keyHint: 'R-Click / K',
       description: 'Lunging draconic slash that cleaves and knocks back',
-      icon: '⚔️',
+      icon: '🐉',
     },
     fireBlast: {
       id: 'fireBlast',
@@ -40,7 +40,7 @@ export class Charizard extends Pokemon {
       staminaCost: 32,
       keyHint: 'Space / E',
       description: 'Massive star-shaped fireball that detonates into 5 explosive bursts',
-      icon: '💥',
+      icon: '☄️',
     },
     dash: {
       id: 'dash',
@@ -122,15 +122,20 @@ export class Charizard extends Pokemon {
 
     this.lookAt(targetX, targetY);
     this.setAction('shoot', true);
-    this.actionLockTimer = 0.42;
+    this.actionLockTimer = this.animator.getActionDuration('shoot', 0.44);
 
     const angle = Math.atan2(targetY - this.y, targetX - this.x);
     const speed = 440;
+    const ox = this.x + Math.cos(angle) * 24;
+    const oy = this.y + Math.sin(angle) * 24 - 6;
+
+    this.applyRecoil(angle, 40, 0.16);
+    particles.emitCastFlash(ox, oy, angle, 'fire', false);
 
     combat.spawnProjectile({
       owner: this.isPlayer ? 'player' : 'enemy',
-      x: this.x + Math.cos(angle) * 24,
-      y: this.y + Math.sin(angle) * 24 - 6,
+      x: ox,
+      y: oy,
       vx: Math.cos(angle) * speed,
       vy: Math.sin(angle) * speed,
       radius: 12,
@@ -161,27 +166,26 @@ export class Charizard extends Pokemon {
 
     this.lookAt(targetX, targetY);
     this.setAction('attack', true);
-    this.actionLockTimer = 0.38;
+    this.actionLockTimer = this.animator.getActionDuration('attack', 0.45);
 
     const angle = Math.atan2(targetY - this.y, targetX - this.x);
-    this.vx = Math.cos(angle) * 260;
-    this.vy = Math.sin(angle) * 260;
+    this.applyLunge(angle, 350, 0.3, true);
 
-    const hx = this.x + Math.cos(angle) * 44;
-    const hy = this.y + Math.sin(angle) * 44;
+    const hx = this.x + Math.cos(angle) * 46;
+    const hy = this.y + Math.sin(angle) * 46;
 
     combat.spawnMeleeHitbox({
       owner: this.isPlayer ? 'player' : 'enemy',
       x: hx,
       y: hy,
-      radius: 46,
+      radius: 48,
       damage: 54,
       element: 'dragon',
       lifetime: 0.24,
       hasHit: false,
     });
 
-    particles.emitSlashArc(hx, hy, angle, '#00ffff');
+    particles.emitDragonClaw(hx, hy, angle);
     sound.playSlash();
     return true;
   }
@@ -200,15 +204,20 @@ export class Charizard extends Pokemon {
 
     this.lookAt(targetX, targetY);
     this.setAction('shoot', true);
-    this.actionLockTimer = 0.35;
+    this.actionLockTimer = this.animator.getActionDuration('shoot', 0.44);
 
     const angle = Math.atan2(targetY - this.y, targetX - this.x);
     const speed = 310;
+    const ox = this.x + Math.cos(angle) * 26;
+    const oy = this.y + Math.sin(angle) * 26 - 6;
+
+    this.applyRecoil(angle, 95, 0.22);
+    particles.emitCastFlash(ox, oy, angle, 'fire', true);
 
     combat.spawnProjectile({
       owner: this.isPlayer ? 'player' : 'enemy',
-      x: this.x + Math.cos(angle) * 26,
-      y: this.y + Math.sin(angle) * 26 - 6,
+      x: ox,
+      y: oy,
       vx: Math.cos(angle) * speed,
       vy: Math.sin(angle) * speed,
       radius: 20,

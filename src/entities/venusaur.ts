@@ -108,15 +108,20 @@ export class Venusaur extends Pokemon {
     skill.currentCooldown = skill.cooldown;
     this.lookAt(targetX, targetY);
     this.setAction('shoot', true);
-    this.actionLockTimer = 0.38;
+    this.actionLockTimer = this.animator.getActionDuration('shoot', 0.44);
 
     const angle = Math.atan2(targetY - this.y, targetX - this.x);
     const speed = 440;
+    const ox = this.x + Math.cos(angle) * 26;
+    const oy = this.y + Math.sin(angle) * 26 - 6;
+
+    this.applyRecoil(angle, 35, 0.14);
+    particles.emitCastFlash(ox, oy, angle, 'grass', false);
 
     combat.spawnProjectile({
       owner: this.isPlayer ? 'player' : 'enemy',
-      x: this.x + Math.cos(angle) * 26,
-      y: this.y + Math.sin(angle) * 26 - 6,
+      x: ox,
+      y: oy,
       vx: Math.cos(angle) * speed,
       vy: Math.sin(angle) * speed,
       radius: 12,
@@ -147,24 +152,27 @@ export class Venusaur extends Pokemon {
 
     this.lookAt(targetX, targetY);
     this.setAction('attack', true);
-    this.actionLockTimer = 0.38;
+    this.actionLockTimer = this.animator.getActionDuration('attack', 0.45);
 
     const angle = Math.atan2(targetY - this.y, targetX - this.x);
-    const hx = this.x + Math.cos(angle) * 48;
-    const hy = this.y + Math.sin(angle) * 48;
+    // Short planted step forward as the twin vines whip outward
+    this.applyLunge(angle, 130, 0.28, false);
+
+    const hx = this.x + Math.cos(angle) * 52;
+    const hy = this.y + Math.sin(angle) * 52;
 
     combat.spawnMeleeHitbox({
       owner: this.isPlayer ? 'player' : 'enemy',
       x: hx,
       y: hy,
-      radius: 50,
+      radius: 52,
       damage: 52,
       element: 'grass',
-      lifetime: 0.25,
+      lifetime: 0.26,
       hasHit: false,
     });
 
-    particles.emitSlashArc(hx, hy, angle, '#4ade80');
+    particles.emitVineWhip(this.x, this.y, angle);
     sound.playVineWhip();
     return true;
   }
@@ -183,15 +191,20 @@ export class Venusaur extends Pokemon {
 
     this.lookAt(targetX, targetY);
     this.setAction('shoot', true);
-    this.actionLockTimer = 0.45;
+    this.actionLockTimer = this.animator.getActionDuration('shoot', 0.46);
 
     const angle = Math.atan2(targetY - this.y, targetX - this.x);
     const speed = 520;
+    const ox = this.x + Math.cos(angle) * 28;
+    const oy = this.y + Math.sin(angle) * 28 - 6;
+
+    this.applyRecoil(angle, 105, 0.24);
+    particles.emitCastFlash(ox, oy, angle, 'grass', true);
 
     combat.spawnProjectile({
       owner: this.isPlayer ? 'player' : 'enemy',
-      x: this.x + Math.cos(angle) * 28,
-      y: this.y + Math.sin(angle) * 28 - 6,
+      x: ox,
+      y: oy,
       vx: Math.cos(angle) * speed,
       vy: Math.sin(angle) * speed,
       radius: 24,

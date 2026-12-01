@@ -1,9 +1,16 @@
-import { defineConfig, Plugin } from 'vite';
+import { defineConfig, loadEnv, Plugin } from 'vite';
 
 function localApiPlugin(): Plugin {
   return {
     name: 'local-api-middleware',
     configureServer(server) {
+      const env = loadEnv(server.config.mode, process.cwd(), '');
+      for (const [key, value] of Object.entries(env)) {
+        if (process.env[key] === undefined) {
+          process.env[key] = value;
+        }
+      }
+
       server.middlewares.use(async (req, res, next) => {
         const url = req.url?.split('?')[0];
         if (!url || !url.startsWith('/api/')) {

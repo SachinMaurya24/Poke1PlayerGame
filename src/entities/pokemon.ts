@@ -14,11 +14,16 @@ interface DashAfterimage {
   maxLife: number;
 }
 
+type MotionPose = 'none' | 'lunge' | 'recoil' | 'hurt' | 'dash';
+
 export class Pokemon {
   public x: number;
   public y: number;
   public vx: number = 0;
   public vy: number = 0;
+  // Separate impulse velocity so melee lunges & hit knockback apply smoothly even during action/hurt locks
+  public impulseVx: number = 0;
+  public impulseVy: number = 0;
   public radius: number = 24;
   public stats: PokemonStats;
   public animator: SpriteAnimator;
@@ -38,7 +43,15 @@ export class Pokemon {
   public dashVx: number = 0;
   public dashVy: number = 0;
 
-  // Dash visual afterimages
+  // Procedural animation state
+  private animClock: number = Math.random() * 6.28;
+  private motionPose: MotionPose = 'none';
+  private motionPoseTimer: number = 0;
+  private motionPoseDuration: number = 0.25;
+  private motionPoseAngle: number = 0;
+  private lungeGhostTimer: number = 0;
+
+  // Dash & lunge visual afterimages
   private afterimages: DashAfterimage[] = [];
   private afterimageSpawnTimer: number = 0;
 
@@ -57,7 +70,31 @@ export class Pokemon {
     this.animator = new SpriteAnimator(stats.dex);
   }
 
+  public applyLunge(angle: number, speed: number, duration: number = 0.28, withGhosts: boolean = true) {
+    this.impulseVx = Math.cos(angle) * speed;
+    this.impulseVy = Math.sin(angle) * speed;
+    this.motionPose = 'lunge';
+    this.motionPoseDuration = duration;
+    this.motionPoseTimer = duration;
+    this.motionPoseAngle = angle;
+    if (withGhosts) {
+      this.lungeGhostTimer = Math.min(0.18, duration * 0.65);
+      this.afterimageSpawnTimer = 0;
+    }
+  }
+
+  public applyRecoil(angle: number, kickSpeed: number = 85, duration: number = 0.2) {
+    this.impulseVx -= Math.cos(angle) * kickSpeed;
+    this.impulseVy -= Math.sin(angle) * kickSpeed;
+    this.motionPose = 'recoil';
+    this.motionPoseDuration = duration;
+    this.motionPoseTimer = duration;
+    this.motionPoseAngle = angle;
+  }
+
   public update(dt: number, arenaRadius: number) {
+    this.animClock += dt;
+
     if (this.stats.stamina < this.stats.maxStamina && !this.isDashing) {
       this.stats.stamina = Math.min(this.stats.maxStamina, this.stats.stamina + 28 * dt);
     }
@@ -88,6 +125,13 @@ export class Pokemon {
       }
     }
 
+    if (this.motionPoseTimer > 0) {
+      this.motionPoseTimer = Math.max(0, this.motionPoseTimer - dt);
+      if (this.motionPoseTimer <= 0) {
+        this.motionPose = 'none';
+      }
+    }
+
     if (this.actionLockTimer > 0) {
       this.actionLockTimer -= dt;
       if (this.actionLockTimer <= 0 && !this.isFainted && this.currentAction !== 'dash') {
@@ -95,11 +139,29 @@ export class Pokemon {
       }
     }
 
-    // Update dash afterimages
+    // Update dash & lunge afterimages
     for (let i = this.afterimages.length - 1; i >= 0; i--) {
       this.afterimages[i].life -= dt;
       if (this.afterimages[i].life <= 0) {
         this.afterimages.splice(i, 1);
+      }
+    }
+
+    // Spawn brief lunge afterimages during heavy melee rushes
+    if (this.lungeGhostTimer > 0 && !this.isFainted) {
+      this.lungeGhostTimer -= dt;
+      this.afterimageSpawnTimer -= dt;
+      if (this.afterimageSpawnTimer <= 0) {
+        this.afterimageSpawnTimer = 0.042;
+        this.afterimages.push({
+          x: this.x,
+          y: this.y,
+          action: this.currentAction,
+          direction: this.facingDirection,
+          frame: this.animator.frameIndex,
+          life: 0.16,
+          maxLife: 0.16,
+        });
       }
     }
 
@@ -127,12 +189,29 @@ export class Pokemon {
         this.isDashing = false;
         this.setAction('idle');
       }
-    } else if (this.hurtTimer <= 0 && this.actionLockTimer <= 0 && !this.isFainted) {
-      this.x += this.vx * dt;
-      this.y += this.vy * dt;
+    } else {
+      // Apply lunge / knockback impulses even while locked in an attack or hurt animation
+      if (Math.abs(this.impulseVx) > 1 || Math.abs(this.impulseVy) > 1) {
+        this.x += this.impulseVx * dt;
+        this.y += this.impulseVy * dt;
+        const damp = Math.exp(-8.5 * dt);
+        this.impulseVx *= damp;
+        this.impulseVy *= damp;
+      } else {
+        this.impulseVx = 0;
+        this.impulseVy = 0;
+      }
 
-      this.vx *= 0.85;
-      this.vy *= 0.85;
+      if (this.hurtTimer <= 0 && this.actionLockTimer <= 0 && !this.isFainted) {
+        this.x += this.vx * dt;
+        this.y += this.vy * dt;
+
+        this.vx *= 0.85;
+        this.vy *= 0.85;
+      } else {
+        this.vx *= 0.7;
+        this.vy *= 0.7;
+      }
     }
 
     // Arena boundary clamp
@@ -143,6 +222,8 @@ export class Pokemon {
       this.y = Math.sin(angle) * (arenaRadius - this.radius);
       this.vx = 0;
       this.vy = 0;
+      this.impulseVx *= 0.25;
+      this.impulseVy *= 0.25;
     }
 
     this.animator.setAction(this.currentAction);
@@ -213,8 +294,12 @@ export class Pokemon {
       );
     }
 
-    this.vx += knockbackX;
-    this.vy += knockbackY;
+    this.impulseVx += knockbackX;
+    this.impulseVy += knockbackY;
+    this.motionPose = 'hurt';
+    this.motionPoseDuration = 0.22;
+    this.motionPoseTimer = 0.22;
+    this.motionPoseAngle = Math.atan2(knockbackY, knockbackX);
 
     this.flashTimer = 0.15;
     this.hurtTimer = iframeDuration > 0.1 ? 0.22 : 0.08;
@@ -240,6 +325,9 @@ export class Pokemon {
     this.setAction('faint', true);
     this.vx = 0;
     this.vy = 0;
+    this.impulseVx = 0;
+    this.impulseVy = 0;
+    this.motionPose = 'none';
     sound.playFaint();
     const expElem =
       this.stats.element === 'fire'
@@ -281,10 +369,22 @@ export class Pokemon {
 
     this.dashVx = (dx / len) * speed;
     this.dashVy = (dy / len) * speed;
+    this.motionPose = 'dash';
+    this.motionPoseDuration = duration;
+    this.motionPoseTimer = duration;
+    this.motionPoseAngle = Math.atan2(dy, dx);
 
     this.setAction('dash', true);
     sound.playDash();
-    particles.emitDashPuff(this.x, this.y, dx, dy, this.getElementAccentColor());
+    const dashElem =
+      this.stats.element === 'fire'
+        ? 'fire'
+        : this.stats.element === 'grass'
+          ? 'grass'
+          : this.stats.element === 'fighting' || this.stats.element === 'steel'
+            ? 'fighting'
+            : 'water';
+    particles.emitDashPuff(this.x, this.y, dx, dy, this.getElementAccentColor(), dashElem);
     return true;
   }
 
@@ -402,6 +502,88 @@ export class Pokemon {
     return angles[dir];
   }
 
+  private computeProceduralTransform(): {
+    scaleX: number;
+    scaleY: number;
+    offsetX: number;
+    offsetY: number;
+    rotation: number;
+  } {
+    let scaleX = 1;
+    let scaleY = 1;
+    let offsetX = 0;
+    let offsetY = 0;
+    let rotation = 0;
+
+    if (this.isFainted) {
+      return { scaleX, scaleY, offsetX, offsetY, rotation };
+    }
+
+    if (this.motionPose === 'lunge' && this.motionPoseTimer > 0) {
+      const t = 1 - this.motionPoseTimer / this.motionPoseDuration;
+      const leanDir = Math.cos(this.motionPoseAngle) >= 0 ? 1 : -1;
+      if (t < 0.22) {
+        // Brief anticipation crouch
+        const p = t / 0.22;
+        scaleX = 1 + 0.1 * p;
+        scaleY = 1 - 0.12 * p;
+        rotation = -leanDir * 0.08 * p;
+      } else {
+        // Snappy forward strike stretch & elastic recovery
+        const p = (t - 0.22) / 0.78;
+        const burst = Math.sin((1 - p) * Math.PI);
+        scaleX = 1 + 0.18 * burst;
+        scaleY = 1 - 0.12 * burst;
+        offsetY = -4 * burst;
+        rotation = leanDir * 0.14 * burst;
+      }
+      return { scaleX, scaleY, offsetX, offsetY, rotation };
+    }
+
+    if (this.motionPose === 'recoil' && this.motionPoseTimer > 0) {
+      const t = 1 - this.motionPoseTimer / this.motionPoseDuration;
+      const pulse = Math.sin((1 - t) * Math.PI);
+      const leanDir = Math.cos(this.motionPoseAngle) >= 0 ? 1 : -1;
+      scaleX = 1 + 0.12 * pulse;
+      scaleY = 1 - 0.09 * pulse;
+      rotation = -leanDir * 0.08 * pulse;
+      return { scaleX, scaleY, offsetX, offsetY, rotation };
+    }
+
+    if (this.motionPose === 'hurt' && this.motionPoseTimer > 0) {
+      const t = 1 - this.motionPoseTimer / this.motionPoseDuration;
+      const decay = 1 - t;
+      scaleX = 1 + 0.14 * decay;
+      scaleY = 1 - 0.14 * decay;
+      offsetX = Math.sin(this.animClock * 75) * 3.5 * decay;
+      rotation = Math.sin(this.animClock * 55) * 0.1 * decay;
+      return { scaleX, scaleY, offsetX, offsetY, rotation };
+    }
+
+    if (this.isDashing) {
+      const leanDir = this.dashVx >= 0 ? 1 : -1;
+      scaleX = 1.16;
+      scaleY = 0.86;
+      offsetY = -3;
+      rotation = leanDir * 0.14;
+      return { scaleX, scaleY, offsetX, offsetY, rotation };
+    }
+
+    if (this.currentAction === 'walk') {
+      const step = Math.sin(this.animClock * 12);
+      offsetY = -Math.abs(step) * 3.2;
+      scaleY = 1 + Math.abs(step) * 0.04 - 0.02;
+      scaleX = 1 - Math.abs(step) * 0.03 + 0.015;
+      rotation = step * 0.035;
+    } else if (this.currentAction === 'idle') {
+      const breath = Math.sin(this.animClock * 3.8);
+      scaleY = 1 + breath * 0.03;
+      scaleX = 1 - breath * 0.02;
+    }
+
+    return { scaleX, scaleY, offsetX, offsetY, rotation };
+  }
+
   public draw(ctx: CanvasRenderingContext2D) {
     // 1. Subtle P1 vs CPU ground readability ring
     if (!this.isFainted) {
@@ -422,7 +604,7 @@ export class Pokemon {
       ctx.restore();
     }
 
-    // 2. Fading pixel-art dash afterimages
+    // 2. Fading pixel-art dash/lunge afterimages
     const ghostFilter = this.getGhostFilter();
     for (const ghost of this.afterimages) {
       const ratio = ghost.life / ghost.maxLife;
@@ -436,12 +618,18 @@ export class Pokemon {
       });
     }
 
-    // 3. Main fighter sprite
+    // 3. Main fighter sprite with procedural squash/stretch & bounce
+    const tf = this.computeProceduralTransform();
     this.animator.draw(ctx, this.x, this.y, {
       flashWhite: this.flashTimer > 0,
       opacity: this.isDashing ? 0.85 : 1.0,
       shadow: true,
       shadowRadius: this.radius * 1.08,
+      scaleX: tf.scaleX,
+      scaleY: tf.scaleY,
+      offsetX: tf.offsetX,
+      offsetY: tf.offsetY,
+      rotation: tf.rotation,
     });
   }
 }

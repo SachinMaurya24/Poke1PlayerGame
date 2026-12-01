@@ -77,6 +77,8 @@ export class SpriteSheetManager {
     let sheetName = action.charAt(0).toUpperCase() + action.slice(1);
     if (action === 'dash') {
       sheetName = 'Walk';
+    } else if (action === 'strike') {
+      sheetName = dex === '0448' ? 'Strike' : 'Attack';
     } else if (action === 'shoot' && dex === '0448') {
       sheetName = 'Charge';
     } else if (action === 'faint') {
@@ -114,6 +116,14 @@ export class SpriteAnimator {
     this.currentDirection = dir;
   }
 
+  public getActionDuration(action: ActionState, fallback: number = 0.4): number {
+    const animName = this.getMappedActionName(action);
+    const meta = spriteManager.getAnimMeta(this.dex, animName);
+    if (!meta || !meta.durations || meta.durations.length === 0) return fallback;
+    const totalTicks = meta.durations.reduce((sum, d) => sum + (d || 2), 0);
+    return Math.max(0.2, Math.min(0.65, totalTicks / 60));
+  }
+
   public update(deltaSeconds: number) {
     const animName = this.getMappedActionName(this.currentAction);
     const meta = spriteManager.getAnimMeta(this.dex, animName);
@@ -129,14 +139,14 @@ export class SpriteAnimator {
       if (this.frameIndex + 1 < meta.frameCount) {
         this.frameIndex++;
       } else {
-        if (this.currentAction === 'idle' || this.currentAction === 'walk') {
+        if (this.currentAction === 'idle' || this.currentAction === 'walk' || this.currentAction === 'dash') {
           this.frameIndex = 0;
         } else if (this.currentAction === 'faint') {
           this.frameIndex = meta.frameCount - 1;
           this.isAnimationFinished = true;
         } else {
           this.isAnimationFinished = true;
-          this.frameIndex = 0;
+          this.frameIndex = meta.frameCount - 1;
         }
       }
     }
@@ -149,6 +159,8 @@ export class SpriteAnimator {
         return 'Walk';
       case 'attack':
         return 'Attack';
+      case 'strike':
+        return this.dex === '0448' ? 'Strike' : 'Attack';
       case 'shoot':
         return this.dex === '0448' ? 'Charge' : 'Shoot';
       case 'hurt':
@@ -175,12 +187,22 @@ export class SpriteAnimator {
       overrideDirection?: Direction;
       overrideFrame?: number;
       overrideScale?: number;
+      scaleX?: number;
+      scaleY?: number;
+      offsetX?: number;
+      offsetY?: number;
+      rotation?: number;
     }
   ) {
     const action = options?.overrideAction ?? this.currentAction;
     const direction = options?.overrideDirection ?? this.currentDirection;
     const frameIdx = options?.overrideFrame ?? this.frameIndex;
     const scale = options?.overrideScale ?? this.scale;
+    const sxMul = options?.scaleX ?? 1;
+    const syMul = options?.scaleY ?? 1;
+    const offX = options?.offsetX ?? 0;
+    const offY = options?.offsetY ?? 0;
+    const rot = options?.rotation ?? 0;
 
     const animName = this.getMappedActionName(action);
     const meta = spriteManager.getAnimMeta(this.dex, animName);
@@ -190,7 +212,7 @@ export class SpriteAnimator {
       ctx.save();
       ctx.fillStyle = 'rgba(2, 6, 23, 0.5)';
       ctx.beginPath();
-      const sRadius = options?.shadowRadius || 24;
+      const sRadius = (options?.shadowRadius || 24) * (1 - Math.min(0.18, Math.max(0, -offY) * 0.015));
       ctx.ellipse(x, y + 20, sRadius, sRadius * 0.42, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
@@ -217,8 +239,6 @@ export class SpriteAnimator {
 
     const dw = fw * scale;
     const dh = fh * scale;
-    const dx = Math.round(x - dw / 2);
-    const dy = Math.round(y - dh + 20);
 
     ctx.save();
     ctx.imageSmoothingEnabled = false;
@@ -233,7 +253,18 @@ export class SpriteAnimator {
       ctx.filter = 'brightness(3.2) contrast(1.4)';
     }
 
-    ctx.drawImage(img, sx, sy, fw, fh, dx, dy, dw, dh);
+    // Anchor squash, stretch, and tilt at the fighter's feet so animations stay grounded
+    const pivotX = Math.round(x + offX);
+    const pivotY = Math.round(y + 20 + offY);
+    ctx.translate(pivotX, pivotY);
+    if (rot !== 0) {
+      ctx.rotate(rot);
+    }
+    if (sxMul !== 1 || syMul !== 1) {
+      ctx.scale(sxMul, syMul);
+    }
+
+    ctx.drawImage(img, sx, sy, fw, fh, Math.round(-dw / 2), Math.round(-dh), dw, dh);
     ctx.restore();
   }
 }

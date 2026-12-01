@@ -9,7 +9,7 @@ export enum Direction {
   SouthWest = 7,
 }
 
-export type ActionState = 'idle' | 'walk' | 'attack' | 'shoot' | 'hurt' | 'faint' | 'dash';
+export type ActionState = 'idle' | 'walk' | 'attack' | 'strike' | 'shoot' | 'hurt' | 'faint' | 'dash';
 
 export interface AnimMeta {
   frameWidth: number;

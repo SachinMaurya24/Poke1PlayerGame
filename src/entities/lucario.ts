@@ -16,7 +16,7 @@ export class Lucario extends Pokemon {
       staminaCost: 0,
       keyHint: 'L-Click / J',
       description: 'Focused sphere of concentrated aura energy (1.8s poke)',
-      icon: '🔮',
+      icon: '🔵',
     },
     closeCombat: {
       id: 'closeCombat',
@@ -108,15 +108,20 @@ export class Lucario extends Pokemon {
     skill.currentCooldown = skill.cooldown;
     this.lookAt(targetX, targetY);
     this.setAction('shoot', true); // maps to Charge
-    this.actionLockTimer = 0.35;
+    this.actionLockTimer = this.animator.getActionDuration('shoot', 0.34);
 
     const angle = Math.atan2(targetY - this.y, targetX - this.x);
     const speed = 460;
+    const ox = this.x + Math.cos(angle) * 22;
+    const oy = this.y + Math.sin(angle) * 22 - 4;
+
+    this.applyRecoil(angle, 40, 0.14);
+    particles.emitCastFlash(ox, oy, angle, 'fighting', false);
 
     combat.spawnProjectile({
       owner: this.isPlayer ? 'player' : 'enemy',
-      x: this.x + Math.cos(angle) * 22,
-      y: this.y + Math.sin(angle) * 22 - 4,
+      x: ox,
+      y: oy,
       vx: Math.cos(angle) * speed,
       vy: Math.sin(angle) * speed,
       radius: 13,
@@ -146,30 +151,30 @@ export class Lucario extends Pokemon {
     this.stats.stamina -= skill.staminaCost;
 
     this.lookAt(targetX, targetY);
-    this.setAction('attack', true);
-    this.actionLockTimer = 0.35;
+    // Uses Lucario's dedicated multi-hit Strike-Anim.png sprite sheet
+    this.setAction('strike', true);
+    this.actionLockTimer = this.animator.getActionDuration('strike', 0.4);
 
     const angle = Math.atan2(targetY - this.y, targetX - this.x);
 
-    // Forward lunge
-    this.vx = Math.cos(angle) * 300;
-    this.vy = Math.sin(angle) * 300;
+    // Snappy forward rush with aura afterimages
+    this.applyLunge(angle, 370, 0.3, true);
 
-    const hx = this.x + Math.cos(angle) * 44;
-    const hy = this.y + Math.sin(angle) * 44;
+    const hx = this.x + Math.cos(angle) * 46;
+    const hy = this.y + Math.sin(angle) * 46;
 
     combat.spawnMeleeHitbox({
       owner: this.isPlayer ? 'player' : 'enemy',
       x: hx,
       y: hy,
-      radius: 46,
+      radius: 48,
       damage: 60,
       element: 'fighting',
-      lifetime: 0.25,
+      lifetime: 0.28,
       hasHit: false,
     });
 
-    particles.emitSlashArc(hx, hy, angle, '#38bdf8');
+    particles.emitCloseCombat(this.x, this.y, angle);
     sound.playPunchFlurry();
     return true;
   }
@@ -188,15 +193,20 @@ export class Lucario extends Pokemon {
 
     this.lookAt(targetX, targetY);
     this.setAction('shoot', true);
-    this.actionLockTimer = 0.38;
+    this.actionLockTimer = this.animator.getActionDuration('shoot', 0.36);
 
     const angle = Math.atan2(targetY - this.y, targetX - this.x);
     const speed = 490;
+    const ox = this.x + Math.cos(angle) * 24;
+    const oy = this.y + Math.sin(angle) * 24 - 4;
+
+    this.applyRecoil(angle, 85, 0.2);
+    particles.emitCastFlash(ox, oy, angle, 'fighting', true);
 
     combat.spawnProjectile({
       owner: this.isPlayer ? 'player' : 'enemy',
-      x: this.x + Math.cos(angle) * 24,
-      y: this.y + Math.sin(angle) * 24 - 4,
+      x: ox,
+      y: oy,
       vx: Math.cos(angle) * speed,
       vy: Math.sin(angle) * speed,
       radius: 20,
